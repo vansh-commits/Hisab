@@ -662,7 +662,11 @@ func RenderInvoice(snap Invoice, logo *Logo, draft bool) ([]byte, error) {
 // RenderInvoices draws many issued bills into one PDF, each with the given copy
 // labels (empty = each bill's own copies). logos[i] belongs to snaps[i].
 func RenderInvoices(snaps []Invoice, logos []*Logo, copies []string) ([]byte, error) {
-	p := newPage(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), nil)
+	created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if len(snaps) > 0 {
+		created = docTime(snaps[len(snaps)-1].Doc.Date) // deterministic: latest bill's date
+	}
+	p := newPage(created, nil)
 	keys := map[*Logo]string{}
 	for i, snap := range snaps {
 		p.logo = logos[i]

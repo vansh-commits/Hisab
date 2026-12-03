@@ -79,5 +79,5 @@ SELECT 1 FROM number_series WHERE business_id = $1 AND doc_type = $2 AND series_
 -- name: InvoicesForPDF :many
 SELECT id, status, snapshot FROM invoices
 WHERE business_id = $1 AND status <> 'draft' AND invoice_date BETWEEN sqlc.arg('from') AND sqlc.arg('to')
-ORDER BY invoice_date, invoice_no
+ORDER BY invoice_date, issued_at, id
 LIMIT 501;

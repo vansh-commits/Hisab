@@ -302,7 +302,7 @@ func (q *Queries) InvoicePayments(ctx context.Context, arg InvoicePaymentsParams
 const invoicesForPDF = `-- name: InvoicesForPDF :many
 SELECT id, status, snapshot FROM invoices
 WHERE business_id = $1 AND status <> 'draft' AND invoice_date BETWEEN $2 AND $3
-ORDER BY invoice_date, invoice_no
+ORDER BY invoice_date, issued_at, id
 LIMIT 501
 `
 

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -969,8 +970,12 @@ func (s *Server) invoicesPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	var copies []string
 	for _, c := range v["copy"] {
-		if c = strings.TrimSpace(c); c != "" && len(c) <= 40 {
+		if c = strings.TrimSpace(c); c != "" {
 			copies = append(copies, c)
+		}
+		if utf8.RuneCountInString(c) > 40 {
+			fail(w, r, unprocessable(map[string]string{"copy": "copy labels can be at most 40 characters"}, ""))
+			return
 		}
 	}
 	if len(copies) > 5 {
@@ -982,19 +987,32 @@ func (s *Server) invoicesPDF(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	// ponytail: 500-bill cap keeps the response under Vercel's 4.5 MB body limit; zip/stream if shops need more.
 	if len(rows) == 0 {
 		fail(w, r, unprocessable(map[string]string{"from": "no issued bills in this range"}, ""))
 		return
 	}
+	// ponytail: 1000 bill-copies cap keeps the response under Vercel's 4.5 MB body limit; zip/stream if shops need more.
+	tooMany := func() {
+		fail(w, r, unprocessable(map[string]string{"from": "too many bills to print at once — pick a shorter range"}, ""))
+	}
 	if len(rows) > 500 {
-		fail(w, r, unprocessable(map[string]string{"from": "more than 500 bills — pick a shorter range"}, ""))
+		tooMany()
 		return
 	}
 	snaps, logos, byID := make([]pdf.Invoice, len(rows)), make([]*pdf.Logo, len(rows)), map[string]*pdf.Logo{}
+	sets := 0
 	for i, row := range rows {
 		if err := json.Unmarshal(row.Snapshot, &snaps[i]); err != nil {
 			fail(w, r, err)
+			return
+		}
+		n := len(copies)
+		if n == 0 {
+			n = max(1, len(snaps[i].Settings.Copies))
+		}
+		sets += n
+		if sets > 1000 {
+			tooMany()
 			return
 		}
 		if row.Status == "cancelled" {
