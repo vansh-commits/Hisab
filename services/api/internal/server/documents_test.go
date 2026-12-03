@@ -66,6 +66,11 @@ func TestInvoiceLifecycle(t *testing.T) {
 	if pdf1.Code != 200 || !bytes.HasPrefix(pdf1.Body.Bytes(), []byte("%PDF")) {
 		t.Fatalf("pdf: %d", pdf1.Code)
 	}
+	if all := hs.do("GET", "/api/invoices/pdf?from=2026-11-01&to=2026-11-30&copy=Store", nil, c); all.Code != 200 || !bytes.HasPrefix(all.Body.Bytes(), []byte("%PDF")) {
+		t.Fatalf("range pdf: %d %s", all.Code, all.Body)
+	}
+	expect(t, hs.do("GET", "/api/invoices/pdf?from=2026-12-01&to=2026-11-01", nil, c), 422)
+	expect(t, hs.do("GET", "/api/invoices/pdf?from=2025-01-01&to=2025-01-31", nil, c), 422)
 	snap1 := hs.do("GET", "/api/invoices/"+b1, nil, c).Body.String()
 	expect(t, hs.do("PATCH", "/api/business", map[string]any{"trade_name": "Renamed Jewellers"}, c), 200)
 	expect(t, hs.do("PATCH", "/api/settings", map[string]any{"terms": "changed"}, c), 200)

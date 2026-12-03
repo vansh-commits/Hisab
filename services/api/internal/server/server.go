@@ -263,6 +263,7 @@ func (s *Server) tenantRoutes() map[string]http.HandlerFunc {
 		"POST /api/invoices/{id}/issue":  t(act, s.issueInvoice),
 		"POST /api/invoices/{id}/cancel": t(act, s.cancelInvoice),
 		"GET /api/invoices/{id}/pdf":     t(ro, s.invoicePDF),
+		"GET /api/invoices/pdf":          t(ro, s.invoicesPDF),
 
 		"GET /api/purchase-vouchers":              t(ro, s.listVouchers),
 		"POST /api/purchase-vouchers":             t(act, s.createVoucher),

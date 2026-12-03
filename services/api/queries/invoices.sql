@@ -75,3 +75,9 @@ SELECT * FROM payments WHERE business_id = $1 AND invoice_id = $2 ORDER BY recei
 
 -- name: LockSeries :exec
 SELECT 1 FROM number_series WHERE business_id = $1 AND doc_type = $2 AND series_key = $3 FOR UPDATE;
+
+-- name: InvoicesForPDF :many
+SELECT id, status, snapshot FROM invoices
+WHERE business_id = $1 AND status <> 'draft' AND invoice_date BETWEEN sqlc.arg('from') AND sqlc.arg('to')
+ORDER BY invoice_date, invoice_no
+LIMIT 501;

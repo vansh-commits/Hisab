@@ -54,6 +54,17 @@ func TestRenderInvoiceDeterministic(t *testing.T) {
 	}
 }
 
+func TestRenderInvoicesMerges(t *testing.T) {
+	one, _ := RenderInvoices([]Invoice{sampleInvoice()}, []*Logo{nil}, []string{"Store"})
+	two, err := RenderInvoices([]Invoice{sampleInvoice(), sampleInvoice()}, []*Logo{nil, nil}, []string{"Store"})
+	if err != nil || !bytes.HasPrefix(two, []byte("%PDF")) {
+		t.Fatal(err)
+	}
+	if n1, n2 := bytes.Count(one, []byte("/Type /Page\n")), bytes.Count(two, []byte("/Type /Page\n")); n1 == 0 || n2 != 2*n1 {
+		t.Fatalf("pages: one bill %d, two bills %d", n1, n2)
+	}
+}
+
 func TestCopyTitle(t *testing.T) {
 	for in, want := range map[string]string{"Store": "STORE COPY", " Customer ": "CUSTOMER COPY", "Office copy": "OFFICE COPY", "original": "ORIGINAL — CUSTOMER COPY"} {
 		if got := copyTitle(in); got != want {

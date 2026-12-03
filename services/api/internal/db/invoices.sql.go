@@ -299,6 +299,45 @@ func (q *Queries) InvoicePayments(ctx context.Context, arg InvoicePaymentsParams
 	return items, nil
 }
 
+const invoicesForPDF = `-- name: InvoicesForPDF :many
+SELECT id, status, snapshot FROM invoices
+WHERE business_id = $1 AND status <> 'draft' AND invoice_date BETWEEN $2 AND $3
+ORDER BY invoice_date, invoice_no
+LIMIT 501
+`
+
+type InvoicesForPDFParams struct {
+	BusinessID string      `json:"business_id"`
+	From       pgtype.Date `json:"from"`
+	To         pgtype.Date `json:"to"`
+}
+
+type InvoicesForPDFRow struct {
+	ID       string          `json:"id"`
+	Status   string          `json:"status"`
+	Snapshot json.RawMessage `json:"snapshot"`
+}
+
+func (q *Queries) InvoicesForPDF(ctx context.Context, arg InvoicesForPDFParams) ([]InvoicesForPDFRow, error) {
+	rows, err := q.db.Query(ctx, invoicesForPDF, arg.BusinessID, arg.From, arg.To)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InvoicesForPDFRow
+	for rows.Next() {
+		var i InvoicesForPDFRow
+		if err := rows.Scan(&i.ID, &i.Status, &i.Snapshot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const issueInvoice = `-- name: IssueInvoice :one
 UPDATE invoices SET status = 'issued', doc_type = $3, invoice_date = $4, fy = $5, party_id = $6, buyer_name = $7,
   buyer_gstin = $8, input = $9, series_key = $10, invoice_no = $11, snapshot = $12, template_version = $13,

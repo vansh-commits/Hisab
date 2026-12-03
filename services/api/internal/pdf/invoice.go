@@ -261,7 +261,8 @@ func docTime(date string) time.Time {
 
 type page struct {
 	*fpdf.Fpdf
-	logo *Logo
+	logo    *Logo
+	logoKey string // fpdf caches images by name; distinct logos need distinct keys
 }
 
 func (p page) text(style string, size float64) { p.SetFont("Noto", style, size) }
@@ -296,13 +297,13 @@ func (p page) header(s Seller, title, label string, draft bool) {
 	x0, logoBottom := margin, margin
 	if p.logo != nil && (p.logo.Type == "PNG" || p.logo.Type == "JPG") {
 		opt := fpdf.ImageOptions{ImageType: p.logo.Type, ReadDpi: false}
-		info := p.RegisterImageOptionsReader("logo", opt, bytes.NewReader(p.logo.Data))
+		info := p.RegisterImageOptionsReader(p.logoKey, opt, bytes.NewReader(p.logo.Data))
 		if p.Ok() && info != nil && info.Width() > 0 {
 			w, h := 24.0, 24*info.Height()/info.Width()
 			if h > 26 {
 				w, h = 26*info.Width()/info.Height(), 26
 			}
-			p.ImageOptions("logo", margin, margin, w, h, false, opt, 0, "")
+			p.ImageOptions(p.logoKey, margin, margin, w, h, false, opt, 0, "")
 			x0, logoBottom = margin+w+6, margin+h
 		} else {
 			p.ClearError() // a broken logo never blocks the bill
@@ -622,7 +623,7 @@ func newPage(created time.Time, logo *Logo) page {
 	f.SetMargins(margin, margin, margin)
 	f.SetAutoPageBreak(false, margin)
 	f.SetLineWidth(0.2)
-	return page{f, logo}
+	return page{f, logo, "logo"}
 }
 
 var oldGoldCols = []col{{62, "Description", "L"}, {24, "Gross wt (g)", "R"}, {22, "Less (g)", "R"}, {24, "Net wt (g)", "R"}, {22, "Rate / g", "R"}, {28, "Amount", "R"}}
@@ -653,11 +654,37 @@ func copyTitle(c string) string {
 
 // RenderInvoice draws one page set per copy label in snap.Settings.Copies.
 func RenderInvoice(snap Invoice, logo *Logo, draft bool) ([]byte, error) {
-	copies := snap.Settings.Copies
+	p := newPage(docTime(snap.Doc.Date), logo)
+	p.invoice(snap, snap.Settings.Copies, draft)
+	return finish(p.Fpdf)
+}
+
+// RenderInvoices draws many issued bills into one PDF, each with the given copy
+// labels (empty = each bill's own copies). logos[i] belongs to snaps[i].
+func RenderInvoices(snaps []Invoice, logos []*Logo, copies []string) ([]byte, error) {
+	p := newPage(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), nil)
+	keys := map[*Logo]string{}
+	for i, snap := range snaps {
+		p.logo = logos[i]
+		if k, ok := keys[p.logo]; ok {
+			p.logoKey = k
+		} else {
+			p.logoKey = fmt.Sprint("logo", len(keys))
+			keys[p.logo] = p.logoKey
+		}
+		c := copies
+		if len(c) == 0 {
+			c = snap.Settings.Copies
+		}
+		p.invoice(snap, c, false)
+	}
+	return finish(p.Fpdf)
+}
+
+func (p page) invoice(snap Invoice, copies []string, draft bool) {
 	if len(copies) == 0 {
 		copies = []string{"Customer"}
 	}
-	p := newPage(docTime(snap.Doc.Date), logo)
 	tax := snap.Doc.Type == "tax_invoice"
 	t := snap.Totals
 	for _, c := range copies {
@@ -808,7 +835,6 @@ func RenderInvoice(snap Invoice, logo *Logo, draft bool) ([]byte, error) {
 		}
 		p.footer(snap.Seller, snap.Settings, snap.Notes)
 	}
-	return finish(p.Fpdf)
 }
 
 // RenderVoucher draws an old-gold purchase voucher (one copy).

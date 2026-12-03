@@ -956,3 +956,61 @@ func (s *Server) invoicePDF(w http.ResponseWriter, r *http.Request) {
 	}
 	writePDF(w, snap.Doc.No, data)
 }
+
+// invoicesPDF merges every issued/cancelled bill dated from..to into one PDF,
+// printing the chosen ?copy= labels (default: each bill's own copies).
+func (s *Server) invoicesPDF(w http.ResponseWriter, r *http.Request) {
+	b, v := bizFrom(r), r.URL.Query()
+	from, ok1 := parseDate(v.Get("from"))
+	to, ok2 := parseDate(v.Get("to"))
+	if !ok1 || !ok2 || from.Time.After(to.Time) {
+		fail(w, r, unprocessable(map[string]string{"from": "pick a valid date range"}, ""))
+		return
+	}
+	var copies []string
+	for _, c := range v["copy"] {
+		if c = strings.TrimSpace(c); c != "" && len(c) <= 40 {
+			copies = append(copies, c)
+		}
+	}
+	if len(copies) > 5 {
+		fail(w, r, unprocessable(map[string]string{"copy": "at most 5 copies"}, ""))
+		return
+	}
+	rows, err := s.Q.InvoicesForPDF(r.Context(), db.InvoicesForPDFParams{BusinessID: b.ID, From: from, To: to})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	// ponytail: 500-bill cap keeps the response under Vercel's 4.5 MB body limit; zip/stream if shops need more.
+	if len(rows) == 0 {
+		fail(w, r, unprocessable(map[string]string{"from": "no issued bills in this range"}, ""))
+		return
+	}
+	if len(rows) > 500 {
+		fail(w, r, unprocessable(map[string]string{"from": "more than 500 bills — pick a shorter range"}, ""))
+		return
+	}
+	snaps, logos, byID := make([]pdf.Invoice, len(rows)), make([]*pdf.Logo, len(rows)), map[string]*pdf.Logo{}
+	for i, row := range rows {
+		if err := json.Unmarshal(row.Snapshot, &snaps[i]); err != nil {
+			fail(w, r, err)
+			return
+		}
+		if row.Status == "cancelled" {
+			snaps[i].Doc.Title = "CANCELLED — " + snaps[i].Doc.Title
+		}
+		if id := snaps[i].Seller.LogoID; id != nil {
+			if _, ok := byID[*id]; !ok {
+				byID[*id] = s.logoFor(r.Context(), b.ID, id)
+			}
+			logos[i] = byID[*id]
+		}
+	}
+	data, err := pdf.RenderInvoices(snaps, logos, copies)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writePDF(w, "Bills "+dateStr(from)+" to "+dateStr(to), data)
+}
