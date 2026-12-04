@@ -761,7 +761,7 @@ func (s *Server) issue(ctx context.Context, q *db.Queries, r *http.Request, b *d
 		if err != nil {
 			return inv, err
 		}
-		if _, err := q.CreatePayment(ctx, db.CreatePaymentParams{BusinessID: b.ID, PartyID: p.in.PartyID, InvoiceID: &inv.ID, VoucherID: &v.ID,
+		if _, err := q.CreatePayment(ctx, db.CreatePaymentParams{Direction: "in", BusinessID: b.ID, PartyID: p.in.PartyID, InvoiceID: &inv.ID, VoucherID: &v.ID,
 			ReceivedOn: p.date, AmountPaise: og.TotalPaise, Mode: "old_gold", Reference: &vno, CreatedBy: &se.UserID}); err != nil {
 			return inv, err
 		}

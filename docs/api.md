@@ -173,11 +173,32 @@ The UI calls `compute` debounced by 300 ms while typing. It is the only tax engi
 ```
 → `201 {"voucher": {"id": "uuid", "voucher_no": "PV/26-27/008", "total_paise": 13056000}}`
 
+## Purchase bills (supplier's GST invoice: bullion, ready jewellery)
+Recorded as the supplier issued them; we don't number or print them. GST on them is the shop's input tax credit.
+
+| Method & path | Notes |
+|---|---|
+| `GET /api/purchase-bills?from=&to=&party_id=&cursor=` | list |
+| `POST /api/purchase-bills/compute` | same body as create → `{supply_type, registered, line_taxable_paise[], taxable/cgst/sgst/igst/round_off/total_paise}` |
+| `POST /api/purchase-bills` | record (see below). Same supplier + bill no (case-insensitive) already recorded → 409 `duplicate_bill`. |
+| `GET /api/purchase-bills/{id}` | view |
+| `POST /api/purchase-bills/{id}/cancel` | `{reason}`. Frees the bill no for re-entry. |
+
+`POST /api/purchase-bills`
+```jsonc
+{ "party_id": "uuid",                     // supplier; their GSTIN state vs ours → intra (CGST+SGST) / inter (IGST). No GSTIN → no GST, no ITC.
+  "supplier_bill_no": "ZB/451", "bill_date": "2026-11-20",
+  "lines": [{ "description": "Gold bar", "hsn": "7108", "purity": "999", "gross_weight_mg": 100000, "net_weight_mg": 100000,
+              "rate_paise": 750000, "taxable_paise": 0, "gst_rate": 3000 }],   // taxable 0 = net wt × rate
+  "round_off_paise": 0,                   // copied from the paper bill, |x| < ₹1
+  "settlement": "paid", "paid_mode": "bank" }   // or "on_account": supplier's balance goes negative (we owe them)
+```
+
 ## Payments
 | Method & path | Notes |
 |---|---|
 | `GET /api/payments?party_id=&invoice_id=&from=&to=` | |
-| `POST /api/payments` | `{invoice_id?, party_id?, received_on, amount_paise, mode, reference, note}`. Overpayment → 409. Cash ≥ ₹2,00,000 → warning in response (s.269ST). |
+| `POST /api/payments` | `{invoice_id?, party_id?, received_on, amount_paise, mode, reference, note, direction?}`. `direction: "out"` = paid to a supplier (party only, no invoice). Overpayment → 409. Cash ≥ ₹2,00,000 in → warning (s.269ST); cash > ₹10,000 out → warning. |
 | `POST /api/payments/{id}/void` | `{reason}` |
 
 ## Reports and home
@@ -187,6 +208,8 @@ The UI calls `compute` debounced by 300 ms while typing. It is the only tax engi
 | `GET /api/reports/gst-summary?from=&to=` | totals by month × {B2B, B2C} × {intra, inter} |
 | `GET /api/reports/hsn-summary?from=&to=&format=` | hsn, rate, qty (by unit), taxable, CGST, SGST, IGST |
 | `GET /api/reports/old-gold-register?from=&to=&format=` | voucher no, date, seller, seller kind, net wt, amount, settlement |
+| `GET /api/reports/purchase-register?from=&to=&format=` | one row per purchase bill: date, supplier bill no, supplier, GSTIN, net wt, taxable, CGST, SGST, IGST, total, status |
+| `GET /api/reports/input-gst?from=&to=&format=` | ITC by month × {intra, inter}: live bills from registered suppliers only |
 | `GET /api/home` | today's and month's sales, invoice count, outstanding receivables, 5 recent invoices |
 
 Cancelled invoices appear in the register, flagged, and are excluded from tax totals.

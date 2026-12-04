@@ -272,6 +272,12 @@ func (s *Server) tenantRoutes() map[string]http.HandlerFunc {
 		"GET /api/purchase-vouchers/{id}/pdf":     t(ro, s.voucherPDF),
 		"POST /api/purchase-vouchers/{id}/cancel": t(act, s.cancelVoucher),
 
+		"GET /api/purchase-bills":              t(ro, s.listPurchases),
+		"POST /api/purchase-bills":             t(act, s.createPurchase),
+		"POST /api/purchase-bills/compute":     t(act, s.computePurchase),
+		"GET /api/purchase-bills/{id}":         t(ro, s.getPurchase),
+		"POST /api/purchase-bills/{id}/cancel": t(act, s.cancelPurchase),
+
 		"GET /api/payments":            t(ro, s.listPayments),
 		"POST /api/payments":           t(act, s.createPayment),
 		"POST /api/payments/{id}/void": t(act, s.voidPayment),
@@ -280,6 +286,8 @@ func (s *Server) tenantRoutes() map[string]http.HandlerFunc {
 		"GET /api/reports/gst-summary":       t(ro, s.gstSummary),
 		"GET /api/reports/hsn-summary":       t(ro, s.hsnSummary),
 		"GET /api/reports/old-gold-register": t(ro, s.oldGoldRegister),
+		"GET /api/reports/purchase-register": t(ro, s.purchaseRegister),
+		"GET /api/reports/input-gst":         t(ro, s.inputGST),
 		"GET /api/home":                      t(ro, s.home),
 	}
 }

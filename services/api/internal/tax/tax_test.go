@@ -264,3 +264,30 @@ func TestBillOfSupply(t *testing.T) {
 		Lines: []Line{{HSN: "7113", GSTRate: 3000, QtyMilli: 10000, Target: 5000000}}})
 	check(t, flat(rr), want{"taxable": 5000000, "grand": 5000000})
 }
+
+func TestPurchase(t *testing.T) {
+	// 100 g of 999 gold at ₹7,500/g from a same-state dealer: ₹7,50,000 + 1.5% + 1.5%.
+	bar := PurchaseLine{HSN: "7108", GSTRate: 3000, NetMg: 100000, RatePaise: 750000}
+	r, err := Purchase([]PurchaseLine{bar}, true, false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, flat(r), want{"taxable": 75000000, "cgst": 1125000, "sgst": 1125000, "igst": 0, "grand": 77250000})
+
+	// Inter-state, typed taxable overrides weight × rate, supplier's round off kept.
+	r, _ = Purchase([]PurchaseLine{{HSN: "7108", GSTRate: 3000, Taxable: 1234567}}, false, false, -1)
+	check(t, flat(r), want{"taxable": 1234567, "igst": 37037, "cgst": 0, "round_off": -1, "grand": 1271603})
+
+	// Unregistered supplier: no GST.
+	r, _ = Purchase([]PurchaseLine{bar}, true, true, 0)
+	check(t, flat(r), want{"cgst": 0, "sgst": 0, "grand": 75000000})
+
+	for _, bad := range [][]PurchaseLine{nil, {{GSTRate: 3000}}, {{GSTRate: -1, Taxable: 1}}} {
+		if _, err := Purchase(bad, true, false, 0); err == nil {
+			t.Errorf("Purchase(%v) should fail", bad)
+		}
+	}
+	if _, err := Purchase([]PurchaseLine{bar}, true, false, 100); err == nil {
+		t.Error("round off ≥ ₹1 should fail")
+	}
+}

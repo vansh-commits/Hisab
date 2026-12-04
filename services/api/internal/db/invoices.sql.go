@@ -256,7 +256,7 @@ func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (Invoice
 }
 
 const invoicePayments = `-- name: InvoicePayments :many
-SELECT id, business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, created_at, voided_at, void_reason FROM payments WHERE business_id = $1 AND invoice_id = $2 ORDER BY received_on, created_at
+SELECT id, business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, created_at, voided_at, void_reason, direction FROM payments WHERE business_id = $1 AND invoice_id = $2 ORDER BY received_on, created_at
 `
 
 type InvoicePaymentsParams struct {
@@ -288,6 +288,7 @@ func (q *Queries) InvoicePayments(ctx context.Context, arg InvoicePaymentsParams
 			&i.CreatedAt,
 			&i.VoidedAt,
 			&i.VoidReason,
+			&i.Direction,
 		); err != nil {
 			return nil, err
 		}

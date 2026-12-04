@@ -142,7 +142,7 @@ export default function Bill({ loaderData: d }: Route.ComponentProps) {
   );
 }
 
-export function PaymentForm({ invoiceId, partyId, due, done }: { invoiceId?: string; partyId?: string; due?: number; done: () => unknown }) {
+export function PaymentForm({ invoiceId, partyId, due, out, done }: { invoiceId?: string; partyId?: string; due?: number; out?: boolean; done: () => unknown }) {
   const [amount, setAmount] = useState(due ? plain(due, 2) : "");
   const [mode, setMode] = useState<PayMode>("cash");
   const [ref, setRef] = useState("");
@@ -155,7 +155,7 @@ export function PaymentForm({ invoiceId, partyId, due, done }: { invoiceId?: str
     setBusy(true);
     setErr(null);
     try {
-      const r = await api<{ warnings: Warning[] }>("/payments", { method: "POST", body: { invoice_id: invoiceId ?? null, party_id: partyId ?? null, amount_paise: p, mode, reference: ref || null } });
+      const r = await api<{ warnings: Warning[] }>("/payments", { method: "POST", body: { invoice_id: invoiceId ?? null, party_id: partyId ?? null, amount_paise: p, mode, reference: ref || null, direction: out ? "out" : "in" } });
       setWarn(r.warnings);
       setRef("");
       await done();
@@ -167,7 +167,7 @@ export function PaymentForm({ invoiceId, partyId, due, done }: { invoiceId?: str
   }
   return (
     <div className="mt-4 space-y-3 border-t border-gold-400/40 pt-4">
-      <h3 className="text-sm font-semibold">Record payment</h3>
+      <h3 className="text-sm font-semibold">{out ? "Pay supplier" : "Record payment"}</h3>
       <div className="grid grid-cols-5 gap-1">
         {MODES.map((m) => (
           <button key={m.v} type="button" onClick={() => setMode(m.v)} className={`min-h-12 rounded-xl border text-sm font-semibold ${mode === m.v ? "border-gold-600 bg-gold-600 text-white" : "border-gold-400/60"}`}>{m.label}</button>

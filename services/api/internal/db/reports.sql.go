@@ -272,8 +272,9 @@ const outstanding = `-- name: Outstanding :one
 SELECT (
   (SELECT COALESCE(sum(grand_total_paise), 0) FROM invoices i WHERE i.business_id = $1 AND i.status = 'issued')
   + (SELECT COALESCE(sum(opening_balance_paise), 0) FROM parties p WHERE p.business_id = $1)
-  - (SELECT COALESCE(sum(amount_paise), 0) FROM payments y WHERE y.business_id = $1 AND y.voided_at IS NULL)
+  - (SELECT COALESCE(sum(CASE WHEN direction = 'out' THEN -amount_paise ELSE amount_paise END), 0) FROM payments y WHERE y.business_id = $1 AND y.voided_at IS NULL)
   - (SELECT COALESCE(sum(total_paise), 0) FROM purchase_vouchers v WHERE v.business_id = $1 AND v.status = 'issued' AND v.settlement = 'on_account')
+  - (SELECT COALESCE(sum(total_paise), 0) FROM purchase_bills pb WHERE pb.business_id = $1 AND pb.status = 'issued' AND pb.settlement = 'on_account')
 )::bigint AS outstanding_paise
 `
 
@@ -289,8 +290,9 @@ SELECT p.id, p.name, p.phone, p.opening_balance_paise + COALESCE(x.bal, 0) AS ba
 FROM parties p
 LEFT JOIN LATERAL (
   SELECT (SELECT COALESCE(sum(grand_total_paise), 0) FROM invoices WHERE business_id = p.business_id AND party_id = p.id AND status = 'issued')
-       - (SELECT COALESCE(sum(amount_paise), 0) FROM payments WHERE business_id = p.business_id AND party_id = p.id AND voided_at IS NULL)
-       - (SELECT COALESCE(sum(total_paise), 0) FROM purchase_vouchers WHERE business_id = p.business_id AND party_id = p.id AND status = 'issued' AND settlement = 'on_account') AS bal
+       - (SELECT COALESCE(sum(CASE WHEN direction = 'out' THEN -amount_paise ELSE amount_paise END), 0) FROM payments WHERE business_id = p.business_id AND party_id = p.id AND voided_at IS NULL)
+       - (SELECT COALESCE(sum(total_paise), 0) FROM purchase_vouchers WHERE business_id = p.business_id AND party_id = p.id AND status = 'issued' AND settlement = 'on_account')
+       - (SELECT COALESCE(sum(total_paise), 0) FROM purchase_bills WHERE business_id = p.business_id AND party_id = p.id AND status = 'issued' AND settlement = 'on_account') AS bal
 ) x ON true
 WHERE p.business_id = $1 AND p.archived_at IS NULL
 ORDER BY p.name
@@ -332,8 +334,16 @@ const partyLedger = `-- name: PartyLedger :many
 SELECT i.invoice_date AS date, 'invoice'::text AS type, i.invoice_no::text AS ref, i.id, i.grand_total_paise AS debit_paise, 0::bigint AS credit_paise, i.issued_at AS at
   FROM invoices i WHERE i.business_id = $1 AND i.party_id = $2 AND i.status = 'issued'
 UNION ALL
-SELECT y.received_on, CASE WHEN y.mode = 'old_gold' THEN 'old_gold' ELSE 'payment' END, concat_ws(' ', upper(y.mode), y.reference), y.id, 0, y.amount_paise, y.created_at
+SELECT y.received_on, CASE WHEN y.mode = 'old_gold' THEN 'old_gold' WHEN y.direction = 'out' THEN 'payment_out' ELSE 'payment' END,
+  concat_ws(' ', upper(y.mode), y.reference), y.id,
+  CASE WHEN y.direction = 'out' THEN y.amount_paise ELSE 0 END, CASE WHEN y.direction = 'in' THEN y.amount_paise ELSE 0 END, y.created_at
   FROM payments y WHERE y.business_id = $1 AND y.party_id = $2 AND y.voided_at IS NULL
+UNION ALL
+SELECT b.bill_date, 'purchase', b.supplier_bill_no, b.id, 0, b.total_paise, b.created_at
+  FROM purchase_bills b WHERE b.business_id = $1 AND b.party_id = $2 AND b.status = 'issued'
+UNION ALL
+SELECT b.bill_date, 'purchase_paid', b.supplier_bill_no, b.id, b.total_paise, 0, b.created_at
+  FROM purchase_bills b WHERE b.business_id = $1 AND b.party_id = $2 AND b.status = 'issued' AND b.settlement = 'paid'
 UNION ALL
 SELECT v.voucher_date, 'voucher', v.voucher_no, v.id, 0, v.total_paise, v.created_at
   FROM purchase_vouchers v WHERE v.business_id = $1 AND v.party_id = $2 AND v.status = 'issued' AND v.settlement IN ('on_account', 'paid')

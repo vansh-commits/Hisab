@@ -269,6 +269,7 @@ type paymentBody struct {
 	Mode        string  `json:"mode"`
 	Reference   *string `json:"reference"`
 	Note        *string `json:"note"`
+	Direction   string  `json:"direction"` // "in" (default, from a customer) or "out" (paid to a supplier)
 }
 
 func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
@@ -294,6 +295,16 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.InvoiceID == nil && in.PartyID == nil {
 		f["party_id"] = "choose a bill or a customer"
+	}
+	switch in.Direction {
+	case "", "in":
+		in.Direction = "in"
+	case "out":
+		if in.InvoiceID != nil {
+			f["invoice_id"] = "payments to a supplier aren't tied to a sale bill"
+		}
+	default:
+		f["direction"] = "in or out"
 	}
 	if len(f) > 0 {
 		fail(w, r, unprocessable(f, ""))
@@ -331,7 +342,7 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
-		pay, err = q.CreatePayment(r.Context(), db.CreatePaymentParams{BusinessID: b.ID, PartyID: in.PartyID, InvoiceID: in.InvoiceID,
+		pay, err = q.CreatePayment(r.Context(), db.CreatePaymentParams{Direction: in.Direction, BusinessID: b.ID, PartyID: in.PartyID, InvoiceID: in.InvoiceID,
 			ReceivedOn: date, AmountPaise: in.AmountPaise, Mode: in.Mode, Reference: in.Reference, Note: in.Note, CreatedBy: &se.UserID})
 		if err != nil {
 			return err
@@ -343,8 +354,11 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	warnings := []warning{}
-	if in.Mode == "cash" && in.AmountPaise >= 20000000 {
+	if in.Mode == "cash" && in.Direction == "in" && in.AmountPaise >= 20000000 {
 		warnings = append(warnings, warning{"cash_269st", "Cash receipts of ₹2,00,000 or more from one person are not allowed (s.269ST)"})
+	}
+	if in.Mode == "cash" && in.Direction == "out" && in.AmountPaise > 1000000 {
+		warnings = append(warnings, warning{"cash_out_10k", "Cash payments above ₹10,000 to one person in a day aren't allowed as a business expense under income-tax rules; pay by bank"})
 	}
 	writeJSON(w, 201, map[string]any{"payment": pay, "warnings": warnings})
 }

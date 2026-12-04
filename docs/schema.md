@@ -359,6 +359,21 @@ CREATE INDEX ON payments (business_id, invoice_id) WHERE voided_at IS NULL;
 CREATE INDEX ON payments (business_id, party_id, received_on) WHERE voided_at IS NULL;
 -- Overpayment guard lives in the tx: SELECT … FROM invoices WHERE id=$1 FOR UPDATE; sum(payments)+new <= grand_total.
 -- ponytail: one payment ↔ one invoice; add payment_allocations table when multi-invoice receipts are needed.
+-- 00008: direction text NOT NULL DEFAULT 'in' CHECK (direction IN ('in','out')); 'out' = paid to a supplier
+--        (party only, no invoice, not old_gold).
+
+-- Supplier bills the shop records (bullion, ready jewellery); migration 00008. Not numbered or printed by us.
+CREATE TABLE purchase_bills (
+  id, business_id, status ('issued' = recorded | 'cancelled'),
+  party_id uuid NOT NULL,              -- supplier
+  supplier_name, supplier_gstin char(15) NULL,   -- snapshot; NULL = unregistered → no GST, no ITC
+  supplier_bill_no text, bill_date date, supply_type ('intra'|'inter'),
+  lines jsonb,                         -- [{description, hsn, purity, gross_weight_mg, net_weight_mg, rate_paise, taxable_paise, gst_rate}]
+  net_weight_mg, taxable_paise, cgst_paise, sgst_paise, igst_paise, round_off_paise (|x| ≤ 99), total_paise,
+  settlement ('paid'|'on_account'), paid_mode, note, cancel_* , created_by, timestamps
+);
+CREATE UNIQUE INDEX purchase_bills_supplier_no_uq ON purchase_bills (business_id, party_id, lower(supplier_bill_no)) WHERE status = 'issued';
+-- Same immutability trigger as invoices (invoices_guard): only issued → cancelled.
 
 -- ── Audit ────────────────────────────────────────────────────────────────
 CREATE TABLE audit_log (
@@ -453,11 +468,14 @@ The logo bytes aren't copied into the snapshot. `logo_id` points at an immutable
 - **GST summary:** `SUM(cgst/sgst/igst/taxable)` grouped by month and B2B/B2C (`buyer_gstin IS NULL`).
 - **HSN summary:** `jsonb_array_elements(snapshot->'tax_groups')` grouped by `hsn, gst_rate`. *ponytail: JSONB scan; materialise an `invoice_tax_groups` table if this gets slow.*
 - **Old gold register:** `purchase_vouchers WHERE status='issued'` by date: voucher no, seller, seller kind, net weight, amount, settlement.
+- **Purchase register / Input GST (ITC):** `purchase_bills` by date; ITC sums only `status='issued' AND supplier_gstin IS NOT NULL`, by month × intra/inter.
 - **Party ledger:** a UNION ordered by date with a running balance (window function):
   - opening balance
   - issued invoices: debit `grand_total`
   - non-voided payments, including `old_gold`: credit
   - `on_account` vouchers: credit
   - `paid` vouchers: a credit (gold received) and a matching debit (cash paid out), which net to zero but are shown for the record
+  - purchase bills: credit `total` (we owe the supplier); `paid` ones also get a matching debit, like vouchers
+  - `out` payments (paid to a supplier): debit
 
   Exchange vouchers already appear through their `old_gold` payment and aren't counted twice.

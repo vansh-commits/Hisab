@@ -460,3 +460,45 @@ func OldGold(lines []OldGoldLine) (OldGoldResult, error) {
 	og.RoundOff = og.Total - pre
 	return og, nil
 }
+
+// ── §6 Purchase bills (supplier's GST invoice, e.g. bullion) ──────────────
+
+type PurchaseLine struct {
+	HSN       string
+	GSTRate   int64 // milli-percent
+	NetMg     int64
+	RatePaise int64 // per gram
+	Taxable   int64 // 0 = net weight × rate
+}
+
+// Purchase totals a supplier's bill the same way we total our own (per HSN+rate group, R3).
+// unregistered = supplier has no GSTIN, so no GST. roundOff is copied from the paper bill.
+func Purchase(lines []PurchaseLine, intra, unregistered bool, roundOff int64) (Result, error) {
+	if len(lines) == 0 {
+		return Result{}, errors.New("purchase needs at least one line")
+	}
+	if roundOff < -99 || roundOff > 99 {
+		return Result{}, errors.New("round off must be under ₹1")
+	}
+	in := Input{BillOfSupply: unregistered}
+	r := Result{EngineVersion: EngineVersion, Intra: intra, BillOfSupply: unregistered, StateTaxLabel: "SGST"}
+	for i, l := range lines {
+		if l.GSTRate < 0 || l.GSTRate > 100000 {
+			return Result{}, fmt.Errorf("line %d: GST rate out of range", i+1)
+		}
+		t := l.Taxable
+		if t == 0 {
+			t = mulDivRound(l.NetMg, l.RatePaise, 1000)
+		}
+		if t <= 0 {
+			return Result{}, fmt.Errorf("line %d: amount must be positive", i+1)
+		}
+		in.Lines = append(in.Lines, Line{HSN: l.HSN, GSTRate: l.GSTRate})
+		r.Lines = append(r.Lines, LineResult{Taxable: t, RatePaise: l.RatePaise})
+	}
+	totals(in, &r)
+	r.RoundOff = roundOff
+	r.GrandTotal += roundOff
+	r.NetPayable = r.GrandTotal
+	return r, nil
+}

@@ -230,6 +230,36 @@ type Payment struct {
 	CreatedAt   time.Time   `json:"created_at"`
 	VoidedAt    *time.Time  `json:"voided_at"`
 	VoidReason  *string     `json:"void_reason"`
+	Direction   string      `json:"direction"`
+}
+
+type PurchaseBill struct {
+	ID             string          `json:"id"`
+	BusinessID     string          `json:"business_id"`
+	Status         string          `json:"status"`
+	PartyID        string          `json:"party_id"`
+	SupplierName   string          `json:"supplier_name"`
+	SupplierGstin  *string         `json:"supplier_gstin"`
+	SupplierBillNo string          `json:"supplier_bill_no"`
+	BillDate       pgtype.Date     `json:"bill_date"`
+	SupplyType     string          `json:"supply_type"`
+	Lines          json.RawMessage `json:"lines"`
+	NetWeightMg    int64           `json:"net_weight_mg"`
+	TaxablePaise   int64           `json:"taxable_paise"`
+	CgstPaise      int64           `json:"cgst_paise"`
+	SgstPaise      int64           `json:"sgst_paise"`
+	IgstPaise      int64           `json:"igst_paise"`
+	RoundOffPaise  int64           `json:"round_off_paise"`
+	TotalPaise     int64           `json:"total_paise"`
+	Settlement     string          `json:"settlement"`
+	PaidMode       *string         `json:"paid_mode"`
+	Note           *string         `json:"note"`
+	CancelReason   *string         `json:"cancel_reason"`
+	CreatedBy      *string         `json:"created_by"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	CancelledAt    *time.Time      `json:"cancelled_at"`
+	CancelledBy    *string         `json:"cancelled_by"`
 }
 
 type PurchaseVoucher struct {

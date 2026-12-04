@@ -4,7 +4,7 @@ import { NavLink, Outlet, redirect, useLocation, useNavigate, useNavigation, use
 import { AppShellSkeleton, PageSkeleton } from "../components/skeleton";
 import { Tour } from "../components/tour";
 import { RateCheck } from "../components/rate-check";
-import { BookOpen, ChartColumn, ChartLine, ChevronDown, CircleHelp, Coins, Gem, House, LogOut, Plus, ReceiptIndianRupee, Settings, TrendingUp, type LucideIcon } from "lucide-react";
+import { BookOpen, ChartColumn, ChartLine, ChevronDown, CircleHelp, Coins, Gem, House, LogOut, Package, Plus, ReceiptIndianRupee, Settings, TrendingUp, type LucideIcon } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import type { Route } from "./+types/app";
 
@@ -94,6 +94,7 @@ const SIDEBAR: { title?: string; links: Link[] }[] = [
       { to: "/app/bills/new", label: "New bill", icon: Plus, tour: "new-bill" },
       { to: "/app/bills", label: "All bills", icon: ReceiptIndianRupee, end: true, tour: "bills" },
       { to: "/app/old-gold", label: "Old gold", icon: Coins, tour: "old-gold" },
+      { to: "/app/purchases", label: "Purchase bills", icon: Package },
     ],
   },
   {
@@ -118,6 +119,7 @@ const TABS: (Link & { primary?: boolean })[] = [
 ];
 const MORE: Link[] = [
   { to: "/app/old-gold", label: "Old gold", icon: Coins, tour: "old-gold" },
+  { to: "/app/purchases", label: "Purchase bills", icon: Package },
   { to: "/app/rates", label: "Today's rates", icon: TrendingUp, tour: "rates" },
   { to: "/app/market", label: "Market rates", icon: ChartLine, tour: "market" },
   { to: "/app/reports", label: "Reports", icon: ChartColumn, tour: "reports" },

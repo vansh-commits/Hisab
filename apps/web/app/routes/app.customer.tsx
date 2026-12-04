@@ -21,7 +21,8 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return { party, ledger, states: states.items, unpaid: bills.items.filter((b) => b.net_payable_paise > b.paid_paise), settings };
 }
 
-const LABEL: Record<string, string> = { invoice: "Bill", payment: "Payment", old_gold: "Old gold (exchange)", voucher: "Old gold bought", voucher_paid: "Paid for old gold" };
+const LABEL: Record<string, string> = { invoice: "Bill", payment: "Payment", old_gold: "Old gold (exchange)", voucher: "Old gold bought", voucher_paid: "Paid for old gold",
+  purchase: "Purchase bill", purchase_paid: "Paid for purchase", payment_out: "Paid to supplier" };
 
 export default function Customer({ loaderData: { party, ledger, states, unpaid, settings } }: Route.ComponentProps) {
   const me = useMe();
@@ -29,6 +30,8 @@ export default function Customer({ loaderData: { party, ledger, states, unpaid, 
   const { revalidate } = useRevalidator();
   const [edit, setEdit] = useState(false);
   const [pay, setPay] = useState(false);
+  const [payOut, setPayOut] = useState(false);
+  const supplier = ledger.entries.some((e) => e.type === "purchase");
   const bal = ledger.closing_balance_paise;
   return (
     <div className="space-y-5">
@@ -39,7 +42,7 @@ export default function Customer({ loaderData: { party, ledger, states, unpaid, 
           {party.archived_at && <p className="text-sm text-maroon-700">Archived</p>}
         </div>
         <div className="text-right">
-          <div className="text-sm text-ink/60">{bal >= 0 ? "To collect" : "Advance"}</div>
+          <div className="text-sm text-ink/60">{bal >= 0 ? "To collect" : supplier ? "To pay" : "Advance"}</div>
           <div className={`money text-2xl font-bold ${bal > 0 ? "text-maroon-700" : "text-green-800"}`}>{fmtINR(Math.abs(bal))}</div>
         </div>
       </div>
@@ -47,6 +50,7 @@ export default function Customer({ loaderData: { party, ledger, states, unpaid, 
         <div className="flex flex-wrap gap-2">
           <Link to="/app/bills/new" className={btn.primary}>New bill</Link>
           <button className={btn.ghost} onClick={() => setPay(!pay)}>Receive payment</button>
+          {bal < 0 && supplier && <button className={btn.ghost} onClick={() => setPayOut(!payOut)}>Pay supplier</button>}
           <button className={btn.ghost} onClick={() => setEdit(!edit)}>Edit</button>
           {party.phone && bal > 0 && <a className={btn.ghost} href={`https://wa.me/${party.phone.replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}?text=${encodeURIComponent(reminder(party.name, unpaid, bal, settings))}`} target="_blank" rel="noreferrer">WhatsApp reminder</a>}
         </div>
@@ -59,6 +63,7 @@ export default function Customer({ loaderData: { party, ledger, states, unpaid, 
           </button>
         </>
       )}
+      {payOut && <div className="rounded-2xl border border-gold-400/40 bg-white p-4"><PaymentForm partyId={party.id} out due={-bal} done={() => { setPayOut(false); return revalidate(); }} /></div>}
       {pay && <div className="rounded-2xl border border-gold-400/40 bg-white p-4"><p className="text-sm text-ink/70">On-account payment (not linked to one bill).</p><PaymentForm partyId={party.id} done={() => { setPay(false); return revalidate(); }} /></div>}
 
       <section className="overflow-x-auto rounded-2xl border border-gold-400/40 bg-white">

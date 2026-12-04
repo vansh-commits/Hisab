@@ -9,6 +9,8 @@ const REPORTS = {
   "gst-summary": "GST summary",
   "hsn-summary": "HSN summary",
   "old-gold-register": "Old gold register",
+  "purchase-register": "Purchase register",
+  "input-gst": "Input GST (ITC)",
 } as const;
 type Kind = keyof typeof REPORTS;
 
@@ -43,6 +45,8 @@ const COLS: Record<Kind, [string, string][]> = {
   "gst-summary": [["month", "Month"], ["b2b", "Type"], ["supply_type", "Supply"], ["invoices", "Bills"], ["taxable_paise", "Taxable"], ["cgst_paise", "CGST"], ["sgst_paise", "SGST"], ["igst_paise", "IGST"], ["total_paise", "Total"]],
   "hsn-summary": [["hsn", "HSN"], ["gst_rate", "Rate"], ["taxable_paise", "Taxable"], ["cgst_paise", "CGST"], ["sgst_paise", "SGST"], ["igst_paise", "IGST"]],
   "old-gold-register": [["voucher_no", "Voucher"], ["voucher_date", "Date"], ["seller_name", "Seller"], ["seller_kind", "Kind"], ["settlement", "Settlement"], ["invoice_no", "Bill"], ["net_weight_mg", "Net wt (g)"], ["total_paise", "Amount"], ["status", "Status"]],
+  "purchase-register": [["bill_date", "Date"], ["supplier_bill_no", "Bill no"], ["supplier_name", "Supplier"], ["supplier_gstin", "GSTIN"], ["net_weight_mg", "Net wt (g)"], ["taxable_paise", "Taxable"], ["cgst_paise", "CGST"], ["sgst_paise", "SGST"], ["igst_paise", "IGST"], ["total_paise", "Total"], ["status", "Status"]],
+  "input-gst": [["month", "Month"], ["supply_type", "Supply"], ["bills", "Bills"], ["taxable_paise", "Taxable"], ["cgst_paise", "CGST"], ["sgst_paise", "SGST"], ["igst_paise", "IGST"]],
 };
 
 function cell(k: string, v: Row[string]) {

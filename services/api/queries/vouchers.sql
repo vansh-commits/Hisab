@@ -29,8 +29,8 @@ ORDER BY voucher_date DESC, id DESC
 LIMIT 50;
 
 -- name: CreatePayment :one
-INSERT INTO payments (business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *;
+INSERT INTO payments (business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, direction)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *;
 
 -- name: GetPayment :one
 SELECT * FROM payments WHERE id = $1 AND business_id = $2;

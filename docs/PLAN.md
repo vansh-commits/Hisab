@@ -131,6 +131,7 @@ Every phase ends **deployed** (Vercel + Neon), not just working locally.
 11. Margin scheme (Rule 32(5)) for resale of used jewellery as-is
 12. Job-work flow: gold received from or sent to job workers, challans (the 5% charge line already exists in the MVP)
 13. Conditional RCM, only if a notification ever covers Ch. 71 purchases
+14. ✅ 2026-12-03 Purchase bills (bullion / wholesaler GST invoices): record supplier bills, input GST (ITC) report, purchase register, supplier payables and "Pay supplier". Not yet: unfixed-rate ("rate later") purchases, fine-gold stock ledger, GSTR-2B matching, TDS on purchases, imports.
 
 ---
 

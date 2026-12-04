@@ -286,6 +286,39 @@ export interface Voucher {
   total_paise: Paise;
 }
 
+/** A supplier's GST bill the shop recorded (bullion, ready jewellery). status "issued" = recorded. */
+export interface PurchaseBill {
+  id: string;
+  status: "issued" | "cancelled";
+  party_id: string;
+  supplier_name: string;
+  supplier_gstin: string | null;
+  supplier_bill_no: string;
+  bill_date: string;
+  supply_type: "intra" | "inter";
+  net_weight_mg: number;
+  taxable_paise: Paise;
+  cgst_paise: Paise;
+  sgst_paise: Paise;
+  igst_paise: Paise;
+  total_paise: Paise;
+  settlement: "paid" | "on_account";
+  paid_mode: string | null;
+}
+
+export interface PurchaseComputed {
+  supply_type: "intra" | "inter";
+  registered: boolean;
+  line_taxable_paise: Paise[];
+  net_weight_mg: number;
+  taxable_paise: Paise;
+  cgst_paise: Paise;
+  sgst_paise: Paise;
+  igst_paise: Paise;
+  round_off_paise: Paise;
+  total_paise: Paise;
+}
+
 export interface LedgerEntry { date: string; type: string; ref: string; id: string; debit_paise: Paise; credit_paise: Paise; balance_paise: Paise }
 export interface Ledger { party: { id: string; name: string; phone: string | null }; opening_balance_paise: Paise; entries: LedgerEntry[]; closing_balance_paise: Paise }
 export interface PartyBalance { id: string; name: string; phone: string | null; balance_paise: Paise }

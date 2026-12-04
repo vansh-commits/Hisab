@@ -36,8 +36,8 @@ func (q *Queries) CancelVoucher(ctx context.Context, arg CancelVoucherParams) er
 }
 
 const createPayment = `-- name: CreatePayment :one
-INSERT INTO payments (business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, created_at, voided_at, void_reason
+INSERT INTO payments (business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, direction)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, created_at, voided_at, void_reason, direction
 `
 
 type CreatePaymentParams struct {
@@ -51,6 +51,7 @@ type CreatePaymentParams struct {
 	Reference   *string     `json:"reference"`
 	Note        *string     `json:"note"`
 	CreatedBy   *string     `json:"created_by"`
+	Direction   string      `json:"direction"`
 }
 
 func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error) {
@@ -65,6 +66,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		arg.Reference,
 		arg.Note,
 		arg.CreatedBy,
+		arg.Direction,
 	)
 	var i Payment
 	err := row.Scan(
@@ -82,6 +84,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.CreatedAt,
 		&i.VoidedAt,
 		&i.VoidReason,
+		&i.Direction,
 	)
 	return i, err
 }
@@ -159,7 +162,7 @@ func (q *Queries) CreateVoucher(ctx context.Context, arg CreateVoucherParams) (P
 }
 
 const getPayment = `-- name: GetPayment :one
-SELECT id, business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, created_at, voided_at, void_reason FROM payments WHERE id = $1 AND business_id = $2
+SELECT id, business_id, party_id, invoice_id, voucher_id, received_on, amount_paise, mode, reference, note, created_by, created_at, voided_at, void_reason, direction FROM payments WHERE id = $1 AND business_id = $2
 `
 
 type GetPaymentParams struct {
@@ -185,6 +188,7 @@ func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (Payment
 		&i.CreatedAt,
 		&i.VoidedAt,
 		&i.VoidReason,
+		&i.Direction,
 	)
 	return i, err
 }
@@ -229,7 +233,7 @@ func (q *Queries) GetVoucher(ctx context.Context, arg GetVoucherParams) (Purchas
 }
 
 const listPayments = `-- name: ListPayments :many
-SELECT p.id, p.business_id, p.party_id, p.invoice_id, p.voucher_id, p.received_on, p.amount_paise, p.mode, p.reference, p.note, p.created_by, p.created_at, p.voided_at, p.void_reason, i.invoice_no FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id AND i.business_id = p.business_id
+SELECT p.id, p.business_id, p.party_id, p.invoice_id, p.voucher_id, p.received_on, p.amount_paise, p.mode, p.reference, p.note, p.created_by, p.created_at, p.voided_at, p.void_reason, p.direction, i.invoice_no FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id AND i.business_id = p.business_id
 WHERE p.business_id = $1
   AND ($2::uuid IS NULL OR p.party_id = $2)
   AND ($3::uuid IS NULL OR p.invoice_id = $3)
@@ -262,6 +266,7 @@ type ListPaymentsRow struct {
 	CreatedAt   time.Time   `json:"created_at"`
 	VoidedAt    *time.Time  `json:"voided_at"`
 	VoidReason  *string     `json:"void_reason"`
+	Direction   string      `json:"direction"`
 	InvoiceNo   *string     `json:"invoice_no"`
 }
 
@@ -295,6 +300,7 @@ func (q *Queries) ListPayments(ctx context.Context, arg ListPaymentsParams) ([]L
 			&i.CreatedAt,
 			&i.VoidedAt,
 			&i.VoidReason,
+			&i.Direction,
 			&i.InvoiceNo,
 		); err != nil {
 			return nil, err
