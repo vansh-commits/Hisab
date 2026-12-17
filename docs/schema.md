@@ -375,6 +375,16 @@ CREATE TABLE purchase_bills (
 CREATE UNIQUE INDEX purchase_bills_supplier_no_uq ON purchase_bills (business_id, party_id, lower(supplier_bill_no)) WHERE status = 'issued';
 -- Same immutability trigger as invoices (invoices_guard): only issued → cancelled.
 
+-- Metal deposits (paid add-on, businesses.metal_deposits_enabled). Pure mg held per customer and metal.
+CREATE TABLE metal_entries (
+  id, business_id, party_id NOT NULL, metal ('gold'|'silver'|'other'), kind ('deposit'|'return'|'bill'),
+  status ('issued'|'cancelled'), receipt_no + series_key (deposit/return, number_series doc_type 'metal_receipt', prefix MR/),
+  entry_date, description, gross_mg > 0, purity_milli (91.6% = 91600),
+  pure_mg bigint,                      -- + deposit, − return / bill; balance = SUM over issued rows
+  invoice_id (bill only), cancel_*, created_by, timestamps
+);
+-- Same immutability trigger. Balance checks lock the party row (SELECT … FOR UPDATE).
+
 -- ── Audit ────────────────────────────────────────────────────────────────
 CREATE TABLE audit_log (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- gaps are fine here

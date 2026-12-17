@@ -10,7 +10,7 @@ import (
 )
 
 // EngineVersion is stored on every document; bump on any change that could alter a number.
-const EngineVersion = 1
+const EngineVersion = 2 // 2: Line.MetalExcluded (customer's deposited metal)
 
 // ── R0: one rounding function ─────────────────────────────────────────────
 
@@ -99,6 +99,9 @@ type Line struct {
 	Making    *Making
 	Other     int64 // paise
 	Target    int64 // reverse mode: inclusive total (GST incl., TCS excl.)
+	// MetalExcluded: the metal is the customer's own (drawn from their deposit). Metal value is still
+	// worked out (for display and percent making) but left out of the taxable value. Forward mode only.
+	MetalExcluded bool
 }
 
 type OldGoldLine struct {
@@ -170,6 +173,9 @@ func Compute(in Input) (Result, error) {
 		if l.Making != nil && l.Making.Mode == MakingPercent && l.Making.Value < 0 {
 			return Result{}, fmt.Errorf("line %d: making percent must not be negative", i+1)
 		}
+		if in.Reverse && l.MetalExcluded {
+			return Result{}, fmt.Errorf("line %d: customer metal value can't be deducted in reverse mode", i+1)
+		}
 		if in.Reverse && l.Target <= 0 {
 			return Result{}, fmt.Errorf("line %d: target total is required in reverse mode", i+1)
 		}
@@ -222,6 +228,9 @@ func forwardLine(l Line) LineResult {
 	lr.Metal = mulDivRound(l.QtyMilli, l.RatePaise, 1000)
 	lr.Making = making(l, lr.Metal)
 	lr.Taxable = lr.Metal + lr.Making + lr.Other
+	if l.MetalExcluded {
+		lr.Taxable = lr.Making + lr.Other
+	}
 	return lr
 }
 
@@ -502,3 +511,6 @@ func Purchase(lines []PurchaseLine, intra, unregistered bool, roundOff int64) (R
 	r.NetPayable = r.GrandTotal
 	return r, nil
 }
+
+// PureMg is the fine metal in grossMg at purity (milli-percent: 91.6% = 91600), rounded half-up to the mg.
+func PureMg(grossMg, purityMilli int64) int64 { return mulDivRound(grossMg, purityMilli, 100000) }

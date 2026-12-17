@@ -171,5 +171,8 @@ Old gold: gross 10.500 g, less 0.300 g → net 10.200 g @ ₹12,800/g.
 ## 8. GSTIN checksum
 For the first 14 characters: `v = index in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"`, factor alternates 1, 2 starting at 1, `p = v × factor`, `sum += p/36 + p%36`. The check character is `chars[(36 − sum%36) % 36]`. The prefix must be a valid state code, and characters 3–12 must match the PAN pattern. The server is authoritative. The web form has a ~15-line TS copy for instant feedback only.
 
+## 8a. Customer's own metal (deposit)
+A line with `MetalExcluded` (metal drawn from the customer's metal deposit, bill mode `deduct_value`) still works out `metal = qty × rate` for display and for percent making, but `taxable = making + other`: GST is charged only on making and other charges. Not allowed in reverse mode. In mode `inventory_only` the line is computed normally. `PureMg(gross, purity) = round_half_up(gross × purity / 100000)`.
+
 ## 9. Versioning
-`engine_version` is stored per document and bumped on any change that could alter a number. Issued documents are never recomputed, because they render from the snapshot.
+`engine_version` is stored per document and bumped on any change that could alter a number. Issued documents are never recomputed, because they render from the snapshot. Version 2 added `MetalExcluded`.

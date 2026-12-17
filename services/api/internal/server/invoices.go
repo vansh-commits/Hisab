@@ -30,21 +30,28 @@ type makingIn struct {
 }
 
 type lineIn struct {
-	Kind             string    `json:"kind"`
-	ItemID           *string   `json:"item_id"`
-	Description      string    `json:"description"`
-	HSN              *string   `json:"hsn"`
-	Purity           *string   `json:"purity"`
-	HUID             *string   `json:"huid"`
-	Unit             string    `json:"unit"`
-	GrossWeightMg    *int64    `json:"gross_weight_mg"`
-	QtyMilli         int64     `json:"qty_milli"`
-	RatePaise        int64     `json:"rate_paise"`
-	Making           *makingIn `json:"making"`
-	OtherPaise       int64     `json:"other_paise"`
-	OtherLabel       *string   `json:"other_label"`
-	GSTRate          int64     `json:"gst_rate"`
-	TargetTotalPaise *int64    `json:"target_total_paise"`
+	Kind             string     `json:"kind"`
+	ItemID           *string    `json:"item_id"`
+	Description      string     `json:"description"`
+	HSN              *string    `json:"hsn"`
+	Purity           *string    `json:"purity"`
+	HUID             *string    `json:"huid"`
+	Unit             string     `json:"unit"`
+	GrossWeightMg    *int64     `json:"gross_weight_mg"`
+	QtyMilli         int64      `json:"qty_milli"`
+	RatePaise        int64      `json:"rate_paise"`
+	Making           *makingIn  `json:"making"`
+	OtherPaise       int64      `json:"other_paise"`
+	OtherLabel       *string    `json:"other_label"`
+	GSTRate          int64      `json:"gst_rate"`
+	TargetTotalPaise *int64     `json:"target_total_paise"`
+	Deposit          *depositIn `json:"deposit"`
+}
+
+// depositIn: this line's metal is drawn from the customer's metal account.
+type depositIn struct {
+	Metal       string `json:"metal"`        // gold | silver | other
+	PurityMilli int64  `json:"purity_milli"` // 91.6% = 91600
 }
 
 type partyIn struct {
@@ -85,6 +92,7 @@ type invoiceInput struct {
 	Refs                  map[string]*string `json:"refs"`
 	Lines                 []lineIn           `json:"lines"`
 	OldGold               *oldGoldIn         `json:"old_gold"`
+	DepositMode           *string            `json:"deposit_mode"` // deduct_value | inventory_only
 	Notes                 string             `json:"notes"`
 }
 
@@ -102,6 +110,7 @@ type lineOut struct {
 	TaxablePaise int64 `json:"taxable_paise"`
 	RatePaise    int64 `json:"rate_paise"`
 	RateDerived  bool  `json:"rate_derived"`
+	PureMg       int64 `json:"pure_mg"` // pure metal drawn from the customer's deposit, 0 if none
 }
 
 type ogLineOut struct {
@@ -258,11 +267,12 @@ func cleanPartyIn(p *partyIn, k string, f map[string]string) {
 }
 
 type prepared struct {
-	in   invoiceInput
-	res  tax.Result
-	out  computed
-	date pgtype.Date
-	fy   int
+	in    invoiceInput
+	res   tax.Result
+	out   computed
+	date  pgtype.Date
+	fy    int
+	metal map[string]int64 // pure mg drawn from the customer's deposit, by metal
 }
 
 // prepare validates the input and runs the tax engine. Client problems come back as *httpErr.
@@ -353,7 +363,31 @@ func (s *Server) prepare(ctx context.Context, q *db.Queries, b *db.Business, st 
 			}
 			tl.Making = &tax.Making{Mode: tax.MakingMode(l.Making.Mode), Value: l.Making.Value}
 		}
+		if d := l.Deposit; d != nil {
+			switch {
+			case !b.MetalDepositsEnabled:
+				f[k+"deposit"] = "metal deposits are not enabled for your shop"
+			case in.PartyID == nil:
+				f["party_id"] = "pick the customer whose metal is used"
+			case l.Kind != "goods" || l.Unit != "g":
+				f[k+"deposit"] = "only for items sold by weight (g)"
+			case !slices.Contains(metals, d.Metal):
+				f[k+"deposit"] = "pick gold, silver or other"
+			case d.PurityMilli <= 0 || d.PurityMilli > 100000:
+				f[k+"deposit"] = "purity must be between 0 and 100%"
+			}
+			tl.MetalExcluded = deref(in.DepositMode) == "deduct_value"
+		}
 		tin.Lines = append(tin.Lines, tl)
+	}
+	if slices.ContainsFunc(in.Lines, func(l lineIn) bool { return l.Deposit != nil }) {
+		if m := deref(in.DepositMode); m != "deduct_value" && m != "inventory_only" {
+			f["deposit_mode"] = "choose whether the metal value is deducted from the bill"
+		} else if m == "deduct_value" && reverse {
+			f["deposit_mode"] = "metal value can't be deducted in 'Total se' mode; switch to normal mode"
+		}
+	} else {
+		in.DepositMode = nil
 	}
 	if og := in.OldGold; og != nil && len(og.Lines) == 0 {
 		in.OldGold = nil
@@ -386,6 +420,22 @@ func (s *Server) prepare(ctx context.Context, q *db.Queries, b *db.Business, st 
 	date, _ := parseDate(in.InvoiceDate)
 	p := prepared{in: in, res: res, date: date, fy: fyStart(date.Time)}
 	p.out = toComputed(in, res)
+	if in.DepositMode != nil {
+		p.metal = map[string]int64{}
+		for i, l := range in.Lines {
+			if l.Deposit != nil {
+				p.out.Lines[i].PureMg = tax.PureMg(l.QtyMilli, l.Deposit.PurityMilli)
+				p.metal[l.Deposit.Metal] += p.out.Lines[i].PureMg
+			}
+		}
+		short, err := metalShort(ctx, q, b.ID, *in.PartyID, p.metal)
+		if err != nil {
+			return prepared{}, err
+		}
+		if short != "" {
+			p.out.Warnings = append(p.out.Warnings, warning{"metal_short", short})
+		}
+	}
 
 	// Non-blocking compliance hints.
 	if res.GrandTotal > 20000000 && in.Buyer.PAN == nil {
@@ -412,7 +462,7 @@ func toComputed(in invoiceInput, r tax.Result) computed {
 		c.SupplyType = "intra"
 	}
 	for _, l := range r.Lines {
-		c.Lines = append(c.Lines, lineOut{l.Metal, l.Making, l.Other, l.Taxable, l.RatePaise, l.RateDerived})
+		c.Lines = append(c.Lines, lineOut{l.Metal, l.Making, l.Other, l.Taxable, l.RatePaise, l.RateDerived, 0})
 	}
 	c.TaxGroups = []pdf.Group{}
 	for _, g := range r.Groups {
@@ -498,6 +548,10 @@ func (s *Server) buildSnapshot(ctx context.Context, b *db.Business, st db.Busine
 			MetalPaise: r.MetalPaise, OtherPaise: r.OtherPaise, OtherLabel: l.OtherLabel, TaxablePaise: r.TaxablePaise, GSTRate: l.GSTRate}
 		if l.Making != nil && r.MakingPaise != 0 {
 			sl.Making = &pdf.Making{Mode: l.Making.Mode, Value: l.Making.Value, Paise: r.MakingPaise}
+		}
+		if l.Deposit != nil {
+			sl.Deposit = &pdf.LineDeposit{Metal: l.Deposit.Metal, PurityMilli: l.Deposit.PurityMilli, PureMg: r.PureMg, MetalPaise: r.MetalPaise,
+				Excluded: deref(in.DepositMode) == "deduct_value"}
 		}
 		snap.Lines = append(snap.Lines, sl)
 	}
@@ -748,6 +802,9 @@ func (s *Server) issue(ctx context.Context, q *db.Queries, r *http.Request, b *d
 	if err != nil {
 		return inv, err
 	}
+	if err := drawMetal(ctx, q, b, p, inv.ID, se.UserID); err != nil {
+		return inv, err
+	}
 	if og := snap.OldGold; og != nil {
 		vs := pdf.Voucher{Schema: 1, Template: pdf.Template{Version: "voucher-v1", Config: json.RawMessage("{}")},
 			Doc:    pdf.Doc{Type: "purchase_voucher", Title: "PURCHASE VOUCHER (OLD GOLD)", No: vno, Date: p.in.InvoiceDate},
@@ -812,6 +869,9 @@ func (s *Server) cancelInvoice(w http.ResponseWriter, r *http.Request) {
 			return &httpErr{status: 409, code: "has_payments", msg: "Void the payments on this bill first"}
 		}
 		if inv, err = q.CancelInvoice(r.Context(), db.CancelInvoiceParams{ID: cur.ID, BusinessID: b.ID, CancelReason: &body.Reason, CancelledBy: &se.UserID}); err != nil {
+			return err
+		}
+		if err := q.CancelBillMetalEntries(r.Context(), db.CancelBillMetalEntriesParams{BusinessID: b.ID, InvoiceID: &cur.ID, CancelReason: &body.Reason, CancelledBy: &se.UserID}); err != nil {
 			return err
 		}
 		if v, err := q.VoucherForInvoice(r.Context(), db.VoucherForInvoiceParams{BusinessID: b.ID, InvoiceID: &cur.ID}); err == nil {

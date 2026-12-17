@@ -124,6 +124,7 @@ func (s *Server) adminRoutes() map[string]http.HandlerFunc {
 		"GET /api/admin/clients/{id}":                    s.clientDetail,
 		"POST /api/admin/clients/{id}/suspend":           s.suspend,
 		"POST /api/admin/clients/{id}/reactivate":        s.reactivate,
+		"POST /api/admin/clients/{id}/metal-deposits":    s.setMetalDeposits,
 		"GET /api/admin/metrics":                         s.metrics,
 		"GET /api/admin/audit":                           s.listAudit,
 	}
@@ -253,6 +254,13 @@ func (s *Server) tenantRoutes() map[string]http.HandlerFunc {
 
 		"GET /api/parties/{id}/ledger": t(ro, s.partyLedger),
 		"GET /api/parties/balances":    t(ro, s.partyBalances),
+
+		"GET /api/parties/{id}/metal":           t(ro, metalOn(s.metalAccount)),
+		"POST /api/parties/{id}/metal/deposits": t(act, metalOn(s.metalEntry("deposit"))),
+		"POST /api/parties/{id}/metal/returns":  t(act, metalOn(s.metalEntry("return"))),
+		"GET /api/metal/balances":               t(ro, metalOn(s.metalBalances)),
+		"POST /api/metal-entries/{id}/cancel":   t(act, metalOn(s.cancelMetal)),
+		"GET /api/metal-entries/{id}/pdf":       t(ro, metalOn(s.metalPDF)),
 
 		"GET /api/invoices":              t(ro, s.listInvoices),
 		"POST /api/invoices":             t(act, s.createInvoice),

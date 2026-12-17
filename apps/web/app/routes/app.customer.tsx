@@ -1,9 +1,10 @@
-import type { InvoiceRow, Ledger, Party, Settings, State } from "@hisab/api";
+import type { InvoiceRow, Ledger, MetalAccount, Party, Settings, State } from "@hisab/api";
 import { useState } from "react";
 import { Link, useNavigate, useRevalidator } from "react-router";
 import { fmtDate } from "../components/bills";
+import { MetalAccountCard } from "../components/metal";
 import { btn } from "../components/ui";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { fmtINR } from "../lib/money";
 import type { Route } from "./+types/app.customer";
 import { PaymentForm } from "./app.bill";
@@ -11,20 +12,22 @@ import { PartyForm } from "./app.customers";
 import { readOnly, useMe } from "./app";
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
-  const [party, ledger, states, bills, settings] = await Promise.all([
+  const [party, ledger, states, bills, settings, metal] = await Promise.all([
     api<Party>(`/parties/${params.id}`),
     api<Ledger>(`/parties/${params.id}/ledger`),
     api<{ items: State[] }>("/states"),
     api<{ items: InvoiceRow[] }>(`/invoices?status=issued&party_id=${params.id}`),
     api<Settings>("/settings"),
+    // Paid add-on: 403 when the shop doesn't have it.
+    api<MetalAccount>(`/parties/${params.id}/metal`).catch((e) => { if (e instanceof ApiError && e.status === 403) return null; throw e; }),
   ]);
-  return { party, ledger, states: states.items, unpaid: bills.items.filter((b) => b.net_payable_paise > b.paid_paise), settings };
+  return { party, ledger, states: states.items, unpaid: bills.items.filter((b) => b.net_payable_paise > b.paid_paise), settings, metal };
 }
 
 const LABEL: Record<string, string> = { invoice: "Bill", payment: "Payment", old_gold: "Old gold (exchange)", voucher: "Old gold bought", voucher_paid: "Paid for old gold",
   purchase: "Purchase bill", purchase_paid: "Paid for purchase", payment_out: "Paid to supplier" };
 
-export default function Customer({ loaderData: { party, ledger, states, unpaid, settings } }: Route.ComponentProps) {
+export default function Customer({ loaderData: { party, ledger, states, unpaid, settings, metal } }: Route.ComponentProps) {
   const me = useMe();
   const navigate = useNavigate();
   const { revalidate } = useRevalidator();
@@ -65,6 +68,8 @@ export default function Customer({ loaderData: { party, ledger, states, unpaid, 
       )}
       {payOut && <div className="rounded-2xl border border-gold-400/40 bg-white p-4"><PaymentForm partyId={party.id} out due={-bal} done={() => { setPayOut(false); return revalidate(); }} /></div>}
       {pay && <div className="rounded-2xl border border-gold-400/40 bg-white p-4"><p className="text-sm text-ink/70">On-account payment (not linked to one bill).</p><PaymentForm partyId={party.id} done={() => { setPay(false); return revalidate(); }} /></div>}
+
+      {metal && <MetalAccountCard partyId={party.id} account={metal} readOnly={readOnly(me)} changed={revalidate} />}
 
       <section className="overflow-x-auto rounded-2xl border border-gold-400/40 bg-white">
         <table className="money w-full text-sm">

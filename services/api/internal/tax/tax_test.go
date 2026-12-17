@@ -291,3 +291,29 @@ func TestPurchase(t *testing.T) {
 		t.Error("round off ≥ ₹1 should fail")
 	}
 }
+
+func TestPureMg(t *testing.T) {
+	// The spec example: 100 g of 91.6% in, 50 g of 86% out → 48.600 g pure left.
+	in, out := PureMg(100000, 91600), PureMg(50000, 86000)
+	if in != 91600 || out != 43000 || in-out != 48600 {
+		t.Fatalf("pure in=%d out=%d", in, out)
+	}
+	if PureMg(1, 50000) != 1 { // half-up
+		t.Fatal("rounding")
+	}
+}
+
+func TestMetalExcluded(t *testing.T) {
+	l := Line{HSN: "7113", GSTRate: 3000, QtyMilli: 50000, RatePaise: 700000, Making: &Making{MakingPercent, 10000}, Other: 5000}
+	base := mustCompute(t, Input{POS: walkIn(), Lines: []Line{l}})
+	l.MetalExcluded = true
+	ex := mustCompute(t, Input{POS: walkIn(), Lines: []Line{l}})
+	// metal 50 g × ₹7000 = ₹3,50,000; making 10% of metal = ₹35,000; other ₹50
+	if ex.Lines[0].Metal != base.Lines[0].Metal || ex.Lines[0].Making != 3500000 || ex.Lines[0].Making != base.Lines[0].Making {
+		t.Fatalf("metal/making changed: %+v vs %+v", ex.Lines[0], base.Lines[0])
+	}
+	check(t, flat(ex), want{"taxable": 3505000, "cgst": 52575, "sgst": 52575, "grand": 3610150})
+	if _, err := Compute(Input{POS: walkIn(), Reverse: true, Lines: []Line{{GSTRate: 3000, QtyMilli: 1000, Target: 100000, MetalExcluded: true}}}); err == nil {
+		t.Fatal("reverse + excluded must fail")
+	}
+}

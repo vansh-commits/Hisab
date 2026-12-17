@@ -1,12 +1,14 @@
-import type { Business, Computed, InvoiceDetail, InvoiceInput, Item, LineInput, MakingMode, MetalRate, Party, PartyBalance, Settings, State } from "@hisab/api";
+import type { Business, Computed, DepositMode, InvoiceDetail, InvoiceInput, Item, LineInput, MakingMode, Metal, MetalAccount, MetalRate, Party, PartyBalance, Settings, State } from "@hisab/api";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ItemForm } from "../components/item-form";
+import { grams, METALS } from "../components/metal";
 import { Button, Check, Field, Select } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { gstinProblem } from "../lib/gstin";
 import { fmtINR, parseScaled, plain } from "../lib/money";
 import type { Route } from "./+types/app.bill-edit";
+import { useMe } from "./app";
 
 type Data = { biz: Business; settings: Settings; rates: MetalRate[]; items: Item[]; states: State[]; parties: PartyBalance[]; draft: InvoiceDetail | null };
 
@@ -41,6 +43,7 @@ type LineForm = {
   other: string;
   gst: string;
   target: string;
+  dep: { metal: Metal; purity: string } | null; // metal drawn from the customer's metal account
 };
 type OGForm = { description: string; purity: string; gross: string; less: string; rate: string };
 type Buyer = { name: string; address: string; state: string; gstin: string; phone: string; pan: string };
@@ -55,6 +58,7 @@ type BillForm = {
   goodsMovement: boolean;
   pos: string;
   notes: string;
+  depMode: DepositMode;
 };
 
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -81,6 +85,7 @@ function newLine(s: Settings, item?: Item, rates: MetalRate[] = []): LineForm {
     other: "",
     gst: plain(item?.gst_rate ?? s.default_gst_rate, 3),
     target: "",
+    dep: null,
   };
 }
 
@@ -95,12 +100,14 @@ function fromInput(i: InvoiceInput): BillForm {
       gross: plain(l.gross_weight_mg, 3), qty: l.qty_milli ? plain(l.qty_milli, 3) : "", rate: l.rate_paise ? plain(l.rate_paise, 2) : "",
       makingMode: l.making?.mode ?? "per_gram", making: l.making ? plain(l.making.value, makingDec(l.making.mode)) : "",
       other: l.other_paise ? plain(l.other_paise, 2) : "", gst: plain(l.gst_rate, 3), target: plain(l.target_total_paise, 2),
+      dep: l.deposit ? { metal: l.deposit.metal, purity: plain(l.deposit.purity_milli, 3) } : null,
     })),
     og: i.old_gold ? i.old_gold.lines.map((l) => ({ description: l.description, purity: l.purity ?? "", gross: plain(l.gross_weight_mg, 3), less: plain(l.less_weight_mg, 3), rate: plain(l.rate_paise, 2) })) : null,
     sellerKind: i.old_gold?.seller_kind ?? "individual",
     goodsMovement: i.goods_movement,
     pos: i.place_of_supply_override ?? "",
     notes: i.notes ?? "",
+    depMode: i.deposit_mode ?? "deduct_value",
   };
 }
 
@@ -129,6 +136,7 @@ function toInput(f: BillForm): { input: InvoiceInput; errors: Record<string, str
       making, other_paise: n(l.other, 2, k + "other_paise"), other_label: null,
       gst_rate: n(l.gst, 3, k + "gst_rate"),
       target_total_paise: f.mode === "reverse" ? n(l.target, 2, k + "target_total_paise") || null : null,
+      deposit: l.dep && l.kind === "goods" ? { metal: l.dep.metal, purity_milli: n(l.dep.purity, 3, k + "deposit", true) } : null,
     };
   });
   const og = f.og?.length
@@ -144,6 +152,7 @@ function toInput(f: BillForm): { input: InvoiceInput; errors: Record<string, str
       invoice_date: f.date, calc_mode: f.mode, party_id: f.party_id,
       buyer: { name: b.name, address: b.address, state_code: opt(b.state), gstin: opt(b.gstin), phone: opt(b.phone), pan: opt(b.pan) },
       goods_movement: f.goodsMovement, place_of_supply_override: opt(f.pos), lines, old_gold: og, notes: f.notes,
+      deposit_mode: lines.some((l) => l.deposit) ? f.depMode : null,
     },
     errors,
   };
@@ -161,7 +170,7 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
       if (localStorage.getItem("hisab.calcMode") === "reverse") mode = "reverse";
     } catch {}
     return { date: today(), mode, party_id: null, buyer: { name: "", address: "", state: d.biz.state_code ?? "", gstin: "", phone: "", pan: "" },
-      lines: [newLine(d.settings)], og: null, sellerKind: "individual", goodsMovement: false, pos: "", notes: "" };
+      lines: [newLine(d.settings)], og: null, sellerKind: "individual", goodsMovement: false, pos: "", notes: "", depMode: "deduct_value" };
   });
   const [computed, setComputed] = useState<Computed | null>(d.draft?.computed ?? null);
   const [err, setErr] = useState<Record<string, string>>({});
@@ -198,9 +207,21 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
   const setOG = (i: number, patch: Partial<OGForm>) => setF((x) => ({ ...x, og: x.og!.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
   const e = (k: string) => err[k];
 
+  // Customer metal account (paid add-on): balance of the chosen customer, for the "use deposit" tick box.
+  const metalOn = !!useMe().business?.metal_deposits;
+  const [metalBal, setMetalBal] = useState<MetalAccount["balances"] | null>(null);
+  useEffect(() => {
+    setMetalBal(null);
+    if (!metalOn || !f.party_id) return;
+    let live = true;
+    api<MetalAccount>(`/parties/${f.party_id}/metal`).then((a) => live && setMetalBal(a.balances), () => {});
+    return () => { live = false; };
+  }, [metalOn, f.party_id]);
+  const usesDeposit = f.lines.some((l) => l.dep && l.kind === "goods");
+
   // pickItem fills a line from a particular, keeping the weights already typed.
   function pickItem(i: number, item: Item) {
-    setF((x) => ({ ...x, lines: x.lines.map((l, j) => (j === i ? { ...newLine(d.settings, item, d.rates), qty: l.qty, gross: l.gross, target: l.target } : l)) }));
+    setF((x) => ({ ...x, lines: x.lines.map((l, j) => (j === i ? { ...newLine(d.settings, item, d.rates), qty: l.qty, gross: l.gross, target: l.target, dep: l.dep } : l)) }));
   }
 
   function addItem(item?: Item) {
@@ -314,6 +335,9 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
                 {l.kind === "goods" && !reverse && <Field label="Other charges (stones etc.)" prefix="₹" value={l.other} inputMode="decimal" onChange={(x) => setLine(i, { other: x.target.value })} error={e(`lines[${i}].other_paise`)} />}
               </div>
             </details>
+            {metalOn && l.kind === "goods" && l.unit === "g" && (f.party_id || l.dep) && (
+              <DepositBox l={l} pure={c?.lines[i]?.pure_mg ?? 0} bal={metalBal} err={e(`lines[${i}].deposit`)} set={(dep) => setLine(i, { dep })} />
+            )}
             {c?.lines[i] && (
               <p className="money text-right text-sm text-ink/70">
                 {c.lines[i].rate_derived && <>Rate {fmtINR(c.lines[i].rate_paise)}/g · </>}
@@ -329,6 +353,22 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
             + Charge line
           </button>
         </div>
+
+        {usesDeposit && (
+          <fieldset className="space-y-2 rounded-2xl border border-gold-400/40 bg-white p-4" role="radiogroup">
+            <legend className="text-sm font-semibold">Customer's metal on this bill · ग्राहक की धातु</legend>
+            {([
+              ["deduct_value", "Deduct metal value from bill", "बिल से धातु की कीमत घटाएँ — only making, other charges and GST are charged"],
+              ["inventory_only", "Bill amount unchanged", "बिल की रकम वही — only the customer's metal balance goes down"],
+            ] as const).map(([v, en, hi]) => (
+              <label key={v} className="flex cursor-pointer items-start gap-2 text-sm">
+                <input type="radio" className="mt-1 accent-gold-600" checked={f.depMode === v} onChange={() => set({ depMode: v })} />
+                <span><b>{en}</b><br /><span className="text-ink/60">{hi}</span></span>
+              </label>
+            ))}
+            {e("deposit_mode") && <p className="text-sm text-maroon-700">{e("deposit_mode")}</p>}
+          </fieldset>
+        )}
 
         <fieldset className="rounded-2xl border border-gold-400/40 bg-white p-4">
           <Check label={<b>Purana sona lein (old gold exchange)</b>} checked={!!f.og} onChange={(x) => set({ og: x.target.checked ? [{ description: "Old gold ornaments", purity: "22K", gross: "", less: "", rate: "" }] : null })} />
@@ -501,5 +541,38 @@ function BuyerSection({ d, f, set, e }: { d: Data; f: BillForm; set: (p: Partial
       )}
       {(e("buyer.address") || e("buyer.state_code")) && !open && <p className="text-sm text-maroon-700">Address and state are needed for this bill — tap “Address, state…” above.</p>}
     </fieldset>
+  );
+}
+
+// Guess a purity % from the line's purity text: "22K" → 91.6, "916" → 91.6, "75" → 75.
+const KARAT: Record<string, string> = { "24": "99.9", "22": "91.6", "20": "83.3", "18": "75", "14": "58.5" };
+function guessPurity(s: string): string {
+  const k = /^(\d{2})\s*k?$/i.exec(s.trim());
+  if (k && KARAT[k[1]!]) return KARAT[k[1]!]!;
+  const n = /^(\d{3})$/.exec(s.trim());
+  return n ? String(Number(n[1]) / 10) : /^\d{1,2}(\.\d+)?$/.test(s.trim()) ? s.trim() : "";
+}
+
+// DepositBox: draw this line's metal from the customer's metal account.
+function DepositBox({ l, pure, bal, err, set }: { l: LineForm; pure: number; bal: MetalAccount["balances"] | null; err?: string; set: (d: LineForm["dep"]) => void }) {
+  const have = l.dep && bal ? bal[l.dep.metal] ?? 0 : null;
+  return (
+    <div className="rounded-xl border border-gold-400/40 bg-gold-100/40 p-3">
+      <label className="flex cursor-pointer items-center gap-3 text-sm">
+        <input type="checkbox" className="size-5 accent-gold-600" checked={!!l.dep} onChange={(x) => set(x.target.checked ? { metal: "gold", purity: guessPurity(l.purity) } : null)} />
+        <span><b>Deduct from customer's metal</b> · ग्राहक की जमा धातु से घटाएँ</span>
+      </label>
+      {l.dep && (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <Select label="Metal · धातु" value={l.dep.metal} onChange={(x) => set({ ...l.dep!, metal: x.target.value as Metal })}>
+            {METALS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </Select>
+          <Field label="Purity % · शुद्धता" inputMode="decimal" placeholder="86" value={l.dep.purity} onChange={(x) => set({ ...l.dep!, purity: x.target.value })} error={err} />
+          <p className={`money col-span-2 text-sm ${have != null && pure > have ? "text-maroon-700" : "text-ink/70"}`}>
+            Uses <b>{grams(pure)} g</b> pure{have != null && <> of <b>{grams(have)} g</b> available · उपलब्ध</>}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

@@ -57,23 +57,33 @@ type Making struct {
 }
 
 type Line struct {
-	SNo           int     `json:"sno"`
-	Kind          string  `json:"kind"`
-	Description   string  `json:"description"`
-	HSN           *string `json:"hsn"`
-	Purity        *string `json:"purity"`
-	HUID          *string `json:"huid"`
-	Unit          string  `json:"unit"`
-	GrossWeightMg *int64  `json:"gross_weight_mg"`
-	QtyMilli      int64   `json:"qty_milli"`
-	RatePaise     int64   `json:"rate_paise"`
-	RateDerived   bool    `json:"rate_derived"`
-	MetalPaise    int64   `json:"metal_paise"`
-	Making        *Making `json:"making"`
-	OtherPaise    int64   `json:"other_paise"`
-	OtherLabel    *string `json:"other_label"`
-	TaxablePaise  int64   `json:"taxable_paise"`
-	GSTRate       int64   `json:"gst_rate"`
+	SNo           int          `json:"sno"`
+	Kind          string       `json:"kind"`
+	Description   string       `json:"description"`
+	HSN           *string      `json:"hsn"`
+	Purity        *string      `json:"purity"`
+	HUID          *string      `json:"huid"`
+	Unit          string       `json:"unit"`
+	GrossWeightMg *int64       `json:"gross_weight_mg"`
+	QtyMilli      int64        `json:"qty_milli"`
+	RatePaise     int64        `json:"rate_paise"`
+	RateDerived   bool         `json:"rate_derived"`
+	MetalPaise    int64        `json:"metal_paise"`
+	Making        *Making      `json:"making"`
+	OtherPaise    int64        `json:"other_paise"`
+	OtherLabel    *string      `json:"other_label"`
+	TaxablePaise  int64        `json:"taxable_paise"`
+	GSTRate       int64        `json:"gst_rate"`
+	Deposit       *LineDeposit `json:"deposit,omitempty"`
+}
+
+// LineDeposit: the line's metal came from the customer's metal account.
+type LineDeposit struct {
+	Metal       string `json:"metal"`
+	PurityMilli int64  `json:"purity_milli"`
+	PureMg      int64  `json:"pure_mg"`
+	MetalPaise  int64  `json:"metal_paise"`
+	Excluded    bool   `json:"excluded"` // metal value left out of the bill
 }
 
 type Group struct {
@@ -749,6 +759,12 @@ func (p page) invoice(snap Invoice, copies []string, draft bool) {
 			if len(meta) > 0 {
 				d += "\n" + strings.Join(meta, "  ·  ")
 			}
+			if dp := l.Deposit; dp != nil {
+				d += fmt.Sprintf("\nCustomer's %s used: %s g @ %s = %s g pure", dp.Metal, weight(l.QtyMilli), pct(dp.PurityMilli), weight(dp.PureMg))
+				if dp.Excluded {
+					d += "\n(metal value " + rs(dp.MetalPaise) + " not charged)"
+				}
+			}
 			gross, q, rate := "—", "", ""
 			if l.GrossWeightMg != nil {
 				gross = weight(*l.GrossWeightMg) + " g"
@@ -873,5 +889,56 @@ func RenderVoucher(v Voucher, logo *Logo) ([]byte, error) {
 	p.CellFormat(60, 4, "Seller's signature", "", 1, "L", false, 0, "")
 	p.ink(cInk)
 	p.footer(v.Seller, Print{SignatoryName: v.Print.SignatoryName}, "")
+	return finish(p.Fpdf)
+}
+
+// MetalReceipt is a deposit or return of customer metal (no money involved).
+type MetalReceipt struct {
+	Doc         Doc    `json:"doc"`
+	Seller      Seller `json:"seller"`
+	Customer    Party  `json:"customer"`
+	Kind        string `json:"kind"` // deposit | return
+	Metal       string `json:"metal"`
+	Description string `json:"description"`
+	GrossMg     int64  `json:"gross_mg"`
+	PurityMilli int64  `json:"purity_milli"`
+	PureMg      int64  `json:"pure_mg"`    // always positive here
+	BalanceMg   int64  `json:"balance_mg"` // customer's balance for this metal when printed
+	Print       Print  `json:"settings"`
+}
+
+// RenderMetalReceipt draws a metal deposit / return receipt (one copy).
+func RenderMetalReceipt(m MetalReceipt, logo *Logo) ([]byte, error) {
+	p := newPage(docTime(m.Doc.Date), logo)
+	p.AddPage()
+	p.header(m.Seller, m.Doc.Title, "", false)
+	p.SetY(p.panels(
+		panelData{title: "Receipt details", rows: [][2]string{{"Receipt no", m.Doc.No}, {"Date", day(m.Doc.Date)}, {"Metal", m.Metal}}},
+		partyPanel("Customer", m.Customer)))
+	p.section("Metal")
+	d := m.Description
+	if d == "" {
+		d = m.Metal
+	}
+	p.table([]col{{70, "Description", "L"}, {36, "Gross wt (g)", "R"}, {36, "Purity", "R"}, {40, "Pure metal (g)", "R"}},
+		[][]string{{d, weight(m.GrossMg), pct(m.PurityMilli), weight(m.PureMg)}}, 0)
+	p.SetY(p.GetY() + 6)
+	p.ensure(30)
+	p.totalRow("Balance, pure g", weight(m.BalanceMg), true)
+	p.SetY(p.GetY() + 2)
+	note := "Metal received from the customer and held in their name. Not a sale or purchase; no GST."
+	if m.Kind == "return" {
+		note = "Metal returned to the customer from the metal held in their name. No GST."
+	}
+	p.words("Note", note)
+	p.SetY(p.GetY() + 14)
+	p.draw(cMuted)
+	p.Line(margin, p.GetY(), margin+60, p.GetY())
+	p.SetXY(margin, p.GetY()+1)
+	p.text("", 8)
+	p.ink(cMuted)
+	p.CellFormat(60, 4, "Customer's signature", "", 1, "L", false, 0, "")
+	p.ink(cInk)
+	p.footer(m.Seller, Print{SignatoryName: m.Print.SignatoryName}, "")
 	return finish(p.Fpdf)
 }

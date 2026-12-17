@@ -66,6 +66,7 @@ type Business struct {
 	SuspendReason         *string    `json:"suspend_reason"`
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
+	MetalDepositsEnabled  bool       `json:"metal_deposits_enabled"`
 }
 
 type BusinessSetting struct {
@@ -178,6 +179,29 @@ type Membership struct {
 	UserID     string    `json:"user_id"`
 	Role       string    `json:"role"`
 	CreatedAt  time.Time `json:"created_at"`
+}
+
+type MetalEntry struct {
+	ID           string      `json:"id"`
+	BusinessID   string      `json:"business_id"`
+	PartyID      string      `json:"party_id"`
+	Metal        string      `json:"metal"`
+	Kind         string      `json:"kind"`
+	Status       string      `json:"status"`
+	ReceiptNo    *string     `json:"receipt_no"`
+	SeriesKey    *int16      `json:"series_key"`
+	EntryDate    pgtype.Date `json:"entry_date"`
+	Description  string      `json:"description"`
+	GrossMg      int64       `json:"gross_mg"`
+	PurityMilli  int32       `json:"purity_milli"`
+	PureMg       int64       `json:"pure_mg"`
+	InvoiceID    *string     `json:"invoice_id"`
+	CancelReason *string     `json:"cancel_reason"`
+	CreatedBy    *string     `json:"created_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	CancelledAt  *time.Time  `json:"cancelled_at"`
+	CancelledBy  *string     `json:"cancelled_by"`
 }
 
 type MetalRate struct {

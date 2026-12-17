@@ -217,11 +217,15 @@ function ClientDetail() {
         <dt>Reviewed</dt><dd>{fmtDate(b.reviewed_at)} {b.reviewed_by && `by ${b.reviewed_by}`} {b.review_note && `— “${b.review_note}”`}</dd>
         <dt>Last active</dt><dd>{fmtDate(d.last_active)}</dd>
         {b.suspend_reason && <><dt>Suspended</dt><dd>{b.suspend_reason}</dd></>}
+        <dt>Metal deposits</dt><dd>{b.metal_deposits_enabled ? "On (paid add-on)" : "Off"}</dd>
       </dl>
       {(b.status === "active" || b.status === "approved") && (
         <button onClick={() => { const reason = prompt("Reason for suspension?"); if (reason) post("suspend", { reason }); }}>Suspend</button>
       )}
       {b.status === "suspended" && <button onClick={() => post("reactivate")}>Reactivate</button>}
+      <button onClick={() => { if (confirm(b.metal_deposits_enabled ? "Turn OFF metal deposits for this shop?" : "Turn ON metal deposits for this shop (payment confirmed)?")) post("metal-deposits", { enabled: !b.metal_deposits_enabled }); }}>
+        {b.metal_deposits_enabled ? "Disable metal deposits" : "Enable metal deposits"}
+      </button>
       <h2>Recent activity</h2>
       <AuditTable rows={d.audit} />
     </>

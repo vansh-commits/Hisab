@@ -195,6 +195,20 @@ func (s *Server) setStatus(w http.ResponseWriter, r *http.Request, action, reaso
 	writeJSON(w, 200, map[string]any{"business": map[string]any{"id": b.ID, "status": b.Status}})
 }
 
+// setMetalDeposits switches the paid metal-deposits add-on on or off for one shop.
+func (s *Server) setMetalDeposits(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	action := map[bool]string{true: "business.metal_deposits_on", false: "business.metal_deposits_off"}[in.Enabled]
+	s.setStatus(w, r, action, "", func(q *db.Queries, id string) (db.Business, error) {
+		return q.SetMetalDeposits(r.Context(), db.SetMetalDepositsParams{ID: id, MetalDepositsEnabled: in.Enabled})
+	})
+}
+
 const dbCapBytes = 1 << 30 // Neon free tier
 
 func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {

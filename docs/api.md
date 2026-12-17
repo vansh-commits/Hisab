@@ -194,6 +194,20 @@ Recorded as the supplier issued them; we don't number or print them. GST on them
   "settlement": "paid", "paid_mode": "bank" }   // or "on_account": supplier's balance goes negative (we owe them)
 ```
 
+## Metal deposits (paid add-on; 403 `feature_not_enabled` unless the admin switched it on)
+A customer's metal held by the shop, in **pure mg** per metal (`gold` | `silver` | `other`). `pure_mg = round_half_up(gross_mg × purity_milli / 100000)`.
+
+| Method & path | Notes |
+|---|---|
+| `GET /api/parties/{id}/metal` | `{balances: {gold: 91600}, entries: [...]}` (entries include `invoice_no` for bill draws) |
+| `GET /api/metal/balances` | every customer's live balance, by metal |
+| `POST /api/parties/{id}/metal/deposits` | `{metal, purity_milli, gross_mg, entry_date?, description?}` → `MR/` receipt number |
+| `POST /api/parties/{id}/metal/returns` | same body; 409 `insufficient_metal` if it would go negative |
+| `POST /api/metal-entries/{id}/cancel` | `{reason}`; deposits/returns only (a bill draw is undone by cancelling the bill); 409 if it leaves a negative balance |
+| `GET /api/metal-entries/{id}/pdf` | deposit / return receipt |
+
+On a bill: a goods line in grams may carry `deposit: {metal, purity_milli}` (needs `party_id`), and the input then needs `deposit_mode`: `deduct_value` (metal left out of taxable value; forward mode only) or `inventory_only` (totals unchanged). Compute warns `metal_short`; issue fails 409 `insufficient_metal`. Issuing writes one `bill` entry per line; cancelling the bill cancels them.
+
 ## Payments
 | Method & path | Notes |
 |---|---|
@@ -228,6 +242,7 @@ Cancelled invoices appear in the register, flagged, and are excluded from tax to
 | `GET /api/admin/clients?status=&q=&cursor=` | business, owner email, status, invoice count, last active (max `sessions.last_seen_at`), created |
 | `GET /api/admin/clients/{id}` | detail + usage + recent audit |
 | `POST /api/admin/clients/{id}/suspend` `{reason}` · `/reactivate` | suspension also revokes nothing, because the status gate makes the client read-only |
+| `POST /api/admin/clients/{id}/metal-deposits` `{enabled}` | switches the metal deposits add-on for the shop; `/api/me` returns `business.metal_deposits` |
 | `GET /api/admin/metrics` | totals: applications by status, active clients, invoices issued (7/30 d), DB size (`pg_database_size`) vs the 1 GB cap |
 | `GET /api/admin/audit?business_id=&action=&cursor=` | |
 

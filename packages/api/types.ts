@@ -18,6 +18,7 @@ export interface Me {
     trade_name: string | null;
     review_note: string | null;
     logo_id: string | null;
+    metal_deposits: boolean;
   } | null;
 }
 
@@ -52,6 +53,7 @@ export interface BusinessRow {
   trade_name: string | null;
   suspend_reason: string | null;
   owner_email: string | null;
+  metal_deposits_enabled: boolean;
 }
 
 export interface AuditRow {
@@ -176,7 +178,19 @@ export interface LineInput {
   other_label: string | null;
   gst_rate: number;
   target_total_paise: number | null;
+  deposit?: { metal: Metal; purity_milli: number } | null;
 }
+
+// Customer metal account (paid add-on): pure milligrams held in a customer's name.
+export type Metal = "gold" | "silver" | "other";
+export type DepositMode = "deduct_value" | "inventory_only";
+export interface MetalEntry {
+  id: string; party_id: string; metal: Metal; kind: "deposit" | "return" | "bill"; status: "issued" | "cancelled";
+  receipt_no: string | null; invoice_id: string | null; invoice_no: string | null; entry_date: string; description: string;
+  gross_mg: Milligrams; purity_milli: number; pure_mg: Milligrams; cancel_reason: string | null;
+}
+export interface MetalAccount { balances: Partial<Record<Metal, Milligrams>>; entries: MetalEntry[] }
+export interface MetalBalanceRow { party_id: string; name: string; metal: Metal; pure_mg: Milligrams }
 
 export interface OldGoldLineInput { description: string; purity: string | null; gross_weight_mg: number; less_weight_mg: number; rate_paise: number }
 
@@ -190,6 +204,7 @@ export interface InvoiceInput {
   place_of_supply_override: string | null;
   lines: LineInput[];
   old_gold: { seller_kind: "individual" | "business"; lines: OldGoldLineInput[] } | null;
+  deposit_mode?: DepositMode | null;
   notes: string;
 }
 
@@ -201,7 +216,7 @@ export interface Computed {
   supply_type: "intra" | "inter";
   place_of_supply: string;
   sgst_label: string;
-  lines: { metal_paise: Paise; making_paise: Paise; other_paise: Paise; taxable_paise: Paise; rate_paise: Paise; rate_derived: boolean }[];
+  lines: { metal_paise: Paise; making_paise: Paise; other_paise: Paise; taxable_paise: Paise; rate_paise: Paise; rate_derived: boolean; pure_mg: Milligrams }[];
   tax_groups: TaxGroup[];
   taxable_paise: Paise;
   cgst_paise: Paise;
