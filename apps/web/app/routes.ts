@@ -18,6 +18,7 @@ export default [
     route("items", "routes/app.items.tsx"),
     route("old-gold", "routes/app.old-gold.tsx"),
     route("purchases", "routes/app.purchases.tsx"),
+    route("metal-deposits", "routes/app.metal-deposits.tsx"),
     route("reports", "routes/app.reports.tsx"),
     route("rates", "routes/app.rates.tsx"),
     route("market", "routes/app.market.tsx"),
