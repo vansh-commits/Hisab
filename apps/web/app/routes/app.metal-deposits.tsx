@@ -6,12 +6,20 @@ import { useMe } from "./app";
 // ponytail: activation is manual (screenshot on WhatsApp); wire a payment gateway + feature flag when it's real.
 const PRICE = "₹4,999";
 const PHONE = "9310062968";
+const UPI = "9310062968@ptsbi";
+const BANK = [
+  ["Account holder · खाताधारक", "VANSH MALHOTRA"],
+  ["Account no. · खाता संख्या", "50100822970098"],
+  ["IFSC", "HDFC0002445"],
+  ["Branch · शाखा", "NIT II"],
+  ["Type · प्रकार", "Savings Account"],
+];
 
 export default function MetalDeposits() {
   const me = useMe();
   const msg = `Hi, I've paid ${PRICE} for Metal Deposits (Customer gold/silver inventory) on Hisab.\nShop: ${me.business?.trade_name ?? ""}\nEmail: ${me.user.email}\nScreenshot attached.`;
   const steps = [
-    { en: `Pay ${PRICE} (one-time)`, hi: `${PRICE} का भुगतान करें (एक बार)` },
+    { en: `Pay ${PRICE} (one-time) by UPI or bank transfer`, hi: `${PRICE} का भुगतान UPI या बैंक ट्रांसफ़र से करें (एक बार)` },
     { en: `Send the payment screenshot on WhatsApp to ${PHONE}`, hi: `भुगतान का स्क्रीनशॉट WhatsApp पर ${PHONE} पर भेजें` },
     { en: "Feature turns on within 48 hours of payment confirmation", hi: "भुगतान की पुष्टि के 48 घंटे के अंदर सुविधा चालू हो जाएगी" },
   ];
@@ -52,6 +60,23 @@ export default function MetalDeposits() {
             </li>
           ))}
         </ol>
+        <div className="mb-4 grid gap-4 sm:grid-cols-[220px_1fr] sm:items-start">
+          {/* The real payment QR: never regenerate or restyle it. */}
+          <img src="/upi-qr.jpg" alt={`UPI QR · ${UPI}`} width={788} height={1280} className="mx-auto w-full max-w-[220px] rounded-xl border border-gold-400/40" />
+          <div className="text-sm">
+            <p className="mb-1 font-semibold">Scan with any UPI app · किसी भी UPI ऐप से स्कैन करें</p>
+            <p className="mb-3 font-mono">UPI: {UPI}</p>
+            <p className="mb-1 font-semibold">Or bank transfer · या बैंक ट्रांसफ़र</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              {BANK.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-ink/60">{k}</dt>
+                  <dd className="font-mono select-all">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
         <a className={btn.primary} href={`https://wa.me/91${PHONE}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">
           <MessageCircle aria-hidden className="size-4" /> Send screenshot on WhatsApp · स्क्रीनशॉट भेजें
         </a>
