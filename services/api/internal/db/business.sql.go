@@ -13,7 +13,7 @@ import (
 
 const completeOnboarding = `-- name: CompleteOnboarding :one
 UPDATE businesses SET status = 'active', onboarded_at = now(), updated_at = now()
-WHERE id = $1 AND status = 'approved' RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+WHERE id = $1 AND status = 'approved' RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 func (q *Queries) CompleteOnboarding(ctx context.Context, id string) (Business, error) {
@@ -51,6 +51,7 @@ func (q *Queries) CompleteOnboarding(ctx context.Context, id string) (Business, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }
@@ -246,7 +247,7 @@ const updateProfile = `-- name: UpdateProfile :one
 UPDATE businesses SET registration_type = $2, legal_name = $3, trade_name = $4, address_line1 = $5,
   address_line2 = $6, city = $7, pincode = $8, state_code = $9, phone = $10, email = $11, gstin = $12,
   udyam_no = $13, updated_at = now()
-WHERE id = $1 RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+WHERE id = $1 RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 type UpdateProfileParams struct {
@@ -314,6 +315,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (B
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }

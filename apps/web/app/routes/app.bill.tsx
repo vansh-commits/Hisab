@@ -132,6 +132,9 @@ export default function Bill({ loaderData: d }: Route.ComponentProps) {
         {issued && due > 0 && !readOnly(me) && <PaymentForm invoiceId={inv.id} due={due} done={revalidate} />}
       </section>
 
+      {issued && due > 0 && !d.voucher_id && me.business?.bill_edit && !readOnly(me) && (
+        <Link to={`/app/bills/${inv.id}/edit`} className="mr-4 text-sm text-gold-600 underline">Edit this bill · बिल बदलें</Link>
+      )}
       {issued && !readOnly(me) && (
         <button className="text-sm text-maroon-700 underline"
           onClick={() => { const r = prompt("Reason for cancelling this bill? (The number stays used.)"); if (r) act(() => api(`/invoices/${inv.id}/cancel`, { method: "POST", body: { reason: r } })); }}>

@@ -370,7 +370,7 @@ func (q *Queries) MetalBalances(ctx context.Context, arg MetalBalancesParams) ([
 }
 
 const setMetalDeposits = `-- name: SetMetalDeposits :one
-UPDATE businesses SET metal_deposits_enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+UPDATE businesses SET metal_deposits_enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 type SetMetalDepositsParams struct {
@@ -413,6 +413,7 @@ func (q *Queries) SetMetalDeposits(ctx context.Context, arg SetMetalDepositsPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }

@@ -11,7 +11,7 @@ import (
 )
 
 const businessWithOwner = `-- name: BusinessWithOwner :one
-SELECT b.id, b.status, b.applicant_business_name, b.applicant_owner_name, b.applicant_phone, b.applicant_city, b.applicant_gstin, b.applied_at, b.reviewed_at, b.reviewed_by, b.review_note, b.registration_type, b.legal_name, b.trade_name, b.address_line1, b.address_line2, b.city, b.pincode, b.state_code, b.phone, b.email, b.gstin, b.udyam_no, b.logo_id, b.onboarding_step, b.onboarded_at, b.suspended_at, b.suspend_reason, b.created_at, b.updated_at, b.metal_deposits_enabled, u.email AS owner_email, u.name AS owner_name
+SELECT b.id, b.status, b.applicant_business_name, b.applicant_owner_name, b.applicant_phone, b.applicant_city, b.applicant_gstin, b.applied_at, b.reviewed_at, b.reviewed_by, b.review_note, b.registration_type, b.legal_name, b.trade_name, b.address_line1, b.address_line2, b.city, b.pincode, b.state_code, b.phone, b.email, b.gstin, b.udyam_no, b.logo_id, b.onboarding_step, b.onboarded_at, b.suspended_at, b.suspend_reason, b.created_at, b.updated_at, b.metal_deposits_enabled, b.bill_edit_enabled, u.email AS owner_email, u.name AS owner_name
 FROM businesses b
 JOIN memberships m ON m.business_id = b.id JOIN users u ON u.id = m.user_id
 WHERE b.id = $1
@@ -49,6 +49,7 @@ type BusinessWithOwnerRow struct {
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
 	MetalDepositsEnabled  bool       `json:"metal_deposits_enabled"`
+	BillEditEnabled       bool       `json:"bill_edit_enabled"`
 	OwnerEmail            *string    `json:"owner_email"`
 	OwnerName             string     `json:"owner_name"`
 }
@@ -88,6 +89,7 @@ func (q *Queries) BusinessWithOwner(ctx context.Context, id string) (BusinessWit
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 		&i.OwnerEmail,
 		&i.OwnerName,
 	)
@@ -147,7 +149,7 @@ func (q *Queries) LastActive(ctx context.Context, businessID string) (time.Time,
 }
 
 const listApplications = `-- name: ListApplications :many
-SELECT b.id, b.status, b.applicant_business_name, b.applicant_owner_name, b.applicant_phone, b.applicant_city, b.applicant_gstin, b.applied_at, b.reviewed_at, b.reviewed_by, b.review_note, b.registration_type, b.legal_name, b.trade_name, b.address_line1, b.address_line2, b.city, b.pincode, b.state_code, b.phone, b.email, b.gstin, b.udyam_no, b.logo_id, b.onboarding_step, b.onboarded_at, b.suspended_at, b.suspend_reason, b.created_at, b.updated_at, b.metal_deposits_enabled, u.email AS owner_email
+SELECT b.id, b.status, b.applicant_business_name, b.applicant_owner_name, b.applicant_phone, b.applicant_city, b.applicant_gstin, b.applied_at, b.reviewed_at, b.reviewed_by, b.review_note, b.registration_type, b.legal_name, b.trade_name, b.address_line1, b.address_line2, b.city, b.pincode, b.state_code, b.phone, b.email, b.gstin, b.udyam_no, b.logo_id, b.onboarding_step, b.onboarded_at, b.suspended_at, b.suspend_reason, b.created_at, b.updated_at, b.metal_deposits_enabled, b.bill_edit_enabled, u.email AS owner_email
 FROM businesses b
 JOIN memberships m ON m.business_id = b.id JOIN users u ON u.id = m.user_id
 WHERE ($1::text IS NULL OR b.status = $1)
@@ -197,6 +199,7 @@ type ListApplicationsRow struct {
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
 	MetalDepositsEnabled  bool       `json:"metal_deposits_enabled"`
+	BillEditEnabled       bool       `json:"bill_edit_enabled"`
 	OwnerEmail            *string    `json:"owner_email"`
 }
 
@@ -246,6 +249,7 @@ func (q *Queries) ListApplications(ctx context.Context, arg ListApplicationsPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.MetalDepositsEnabled,
+			&i.BillEditEnabled,
 			&i.OwnerEmail,
 		); err != nil {
 			return nil, err
@@ -308,7 +312,7 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 const reactivateBusiness = `-- name: ReactivateBusiness :one
 UPDATE businesses SET status = CASE WHEN onboarded_at IS NULL THEN 'approved' ELSE 'active' END,
   suspended_at = NULL, suspend_reason = NULL, updated_at = now()
-WHERE id = $1 AND status = 'suspended' RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+WHERE id = $1 AND status = 'suspended' RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 func (q *Queries) ReactivateBusiness(ctx context.Context, id string) (Business, error) {
@@ -346,13 +350,14 @@ func (q *Queries) ReactivateBusiness(ctx context.Context, id string) (Business, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }
 
 const reviewBusiness = `-- name: ReviewBusiness :one
 UPDATE businesses SET status = $1, reviewed_at = now(), reviewed_by = $2, review_note = $3, updated_at = now()
-WHERE id = $4 AND status IN ('pending', 'rejected') RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+WHERE id = $4 AND status IN ('pending', 'rejected') RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 type ReviewBusinessParams struct {
@@ -402,13 +407,14 @@ func (q *Queries) ReviewBusiness(ctx context.Context, arg ReviewBusinessParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }
 
 const suspendBusiness = `-- name: SuspendBusiness :one
 UPDATE businesses SET status = 'suspended', suspended_at = now(), suspend_reason = $2, updated_at = now()
-WHERE id = $1 AND status IN ('approved', 'active') RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+WHERE id = $1 AND status IN ('approved', 'active') RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 type SuspendBusinessParams struct {
@@ -451,6 +457,7 @@ func (q *Queries) SuspendBusiness(ctx context.Context, arg SuspendBusinessParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }

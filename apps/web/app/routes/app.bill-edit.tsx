@@ -163,6 +163,7 @@ function toInput(f: BillForm): { input: InvoiceInput; errors: Record<string, str
 export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
   const navigate = useNavigate();
   const editing = d.draft?.invoice;
+  const revising = editing?.status === "issued"; // bill-edit add-on: changing an issued bill in place
   const [f, setF] = useState<BillForm>(() => {
     if (editing) return fromInput(editing.input);
     let mode: BillForm["mode"] = "forward";
@@ -240,6 +241,13 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
     try {
       let id = editing?.id;
       if (issue && !computed) throw new ApiError(422, "x", "Totals are not ready yet");
+      if (revising) {
+        const no = editing!.invoice_no;
+        if (!confirm(`Edit issued bill ${no}?\nThe customer may already have a printed copy. If this bill is already in a GST return (GSTR-1), you must correct it there too.\n\nजारी बिल ${no} बदलें?\nग्राहक के पास पुरानी छपी कॉपी हो सकती है। अगर यह बिल GST रिटर्न (GSTR-1) में जा चुका है, तो वहाँ भी सुधार करें।`)) return;
+        await api(`/invoices/${id}/revise`, { method: "POST", body: { input, expected_grand_total_paise: computed!.grand_total_paise } });
+        navigate(`/app/bills/${id}`);
+        return;
+      }
       if (id) {
         await api(`/invoices/${id}`, { method: "PUT", body: { input } });
         if (issue) await api(`/invoices/${id}/issue`, { method: "POST", body: { expected_grand_total_paise: computed!.grand_total_paise } });
@@ -269,7 +277,7 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
     <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="font-display text-3xl font-semibold">{editing ? "Edit draft" : "New bill"}</h1>
+          <h1 className="font-display text-3xl font-semibold">{revising ? `Edit bill ${editing!.invoice_no}` : editing ? "Edit draft" : "New bill"}</h1>
           <div className="inline-flex rounded-xl border border-gold-400 p-1" role="radiogroup" aria-label="Calculation mode">
             {(["forward", "reverse"] as const).map((m) => (
               <button key={m} type="button" role="radio" aria-checked={f.mode === m}
@@ -437,8 +445,8 @@ export default function BillEdit({ loaderData: d }: Route.ComponentProps) {
           )}
           {msg && c && <p className="mt-2 text-sm text-maroon-700" role="alert">{msg}</p>}
           <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => save(false)}>Draft</Button>
-            <Button type="button" disabled={busy || !c} onClick={() => save(true)}>{busy ? "Saving…" : "Save & issue"}</Button>
+            {!revising && <Button type="button" variant="ghost" disabled={busy} onClick={() => save(false)}>Draft</Button>}
+            <Button type="button" disabled={busy || !c} onClick={() => save(true)}>{busy ? "Saving…" : revising ? "Save changes" : "Save & issue"}</Button>
           </div>
         </div>
         <div className="h-56 lg:hidden" aria-hidden />

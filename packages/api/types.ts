@@ -19,6 +19,7 @@ export interface Me {
     review_note: string | null;
     logo_id: string | null;
     metal_deposits: boolean;
+    bill_edit: boolean;
   } | null;
 }
 
@@ -54,6 +55,7 @@ export interface BusinessRow {
   suspend_reason: string | null;
   owner_email: string | null;
   metal_deposits_enabled: boolean;
+  bill_edit_enabled: boolean;
 }
 
 export interface AuditRow {

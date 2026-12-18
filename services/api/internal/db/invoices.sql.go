@@ -680,6 +680,159 @@ func (q *Queries) PaidForInvoice(ctx context.Context, arg PaidForInvoiceParams) 
 	return column_1, err
 }
 
+const reviseInvoice = `-- name: ReviseInvoice :one
+UPDATE invoices SET invoice_date = $3, party_id = $4, buyer_name = $5, buyer_gstin = $6, input = $7, snapshot = $8,
+  engine_version = $9, place_of_supply = $10, supply_type = $11, taxable_paise = $12, cgst_paise = $13,
+  sgst_paise = $14, igst_paise = $15, tcs_rate = $16, tcs_paise = $17, round_off_paise = $18,
+  grand_total_paise = $19, old_gold_paise = $20, net_payable_paise = $21, updated_at = now()
+WHERE id = $1 AND business_id = $2 AND status = 'issued' RETURNING id, business_id, doc_type, status, series_key, invoice_no, invoice_date, fy, party_id, buyer_name, buyer_gstin, original_invoice_id, input, snapshot, template_version, engine_version, place_of_supply, supply_type, taxable_paise, cgst_paise, sgst_paise, igst_paise, tcs_rate, tcs_paise, round_off_paise, grand_total_paise, old_gold_paise, net_payable_paise, irn, irn_ack_no, irn_ack_at, irn_signed_qr, eway_bill_no, cancel_reason, created_by, issued_by, cancelled_by, created_at, updated_at, issued_at, cancelled_at
+`
+
+type ReviseInvoiceParams struct {
+	ID              string          `json:"id"`
+	BusinessID      string          `json:"business_id"`
+	InvoiceDate     pgtype.Date     `json:"invoice_date"`
+	PartyID         *string         `json:"party_id"`
+	BuyerName       string          `json:"buyer_name"`
+	BuyerGstin      *string         `json:"buyer_gstin"`
+	Input           json.RawMessage `json:"input"`
+	Snapshot        json.RawMessage `json:"snapshot"`
+	EngineVersion   *int16          `json:"engine_version"`
+	PlaceOfSupply   *string         `json:"place_of_supply"`
+	SupplyType      *string         `json:"supply_type"`
+	TaxablePaise    int64           `json:"taxable_paise"`
+	CgstPaise       int64           `json:"cgst_paise"`
+	SgstPaise       int64           `json:"sgst_paise"`
+	IgstPaise       int64           `json:"igst_paise"`
+	TcsRate         int32           `json:"tcs_rate"`
+	TcsPaise        int64           `json:"tcs_paise"`
+	RoundOffPaise   int64           `json:"round_off_paise"`
+	GrandTotalPaise int64           `json:"grand_total_paise"`
+	OldGoldPaise    int64           `json:"old_gold_paise"`
+	NetPayablePaise int64           `json:"net_payable_paise"`
+}
+
+// Rewrites an issued bill in place (number, series, doc type and FY kept); needs hisab.bill_edit = 'on'.
+func (q *Queries) ReviseInvoice(ctx context.Context, arg ReviseInvoiceParams) (Invoice, error) {
+	row := q.db.QueryRow(ctx, reviseInvoice,
+		arg.ID,
+		arg.BusinessID,
+		arg.InvoiceDate,
+		arg.PartyID,
+		arg.BuyerName,
+		arg.BuyerGstin,
+		arg.Input,
+		arg.Snapshot,
+		arg.EngineVersion,
+		arg.PlaceOfSupply,
+		arg.SupplyType,
+		arg.TaxablePaise,
+		arg.CgstPaise,
+		arg.SgstPaise,
+		arg.IgstPaise,
+		arg.TcsRate,
+		arg.TcsPaise,
+		arg.RoundOffPaise,
+		arg.GrandTotalPaise,
+		arg.OldGoldPaise,
+		arg.NetPayablePaise,
+	)
+	var i Invoice
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.DocType,
+		&i.Status,
+		&i.SeriesKey,
+		&i.InvoiceNo,
+		&i.InvoiceDate,
+		&i.Fy,
+		&i.PartyID,
+		&i.BuyerName,
+		&i.BuyerGstin,
+		&i.OriginalInvoiceID,
+		&i.Input,
+		&i.Snapshot,
+		&i.TemplateVersion,
+		&i.EngineVersion,
+		&i.PlaceOfSupply,
+		&i.SupplyType,
+		&i.TaxablePaise,
+		&i.CgstPaise,
+		&i.SgstPaise,
+		&i.IgstPaise,
+		&i.TcsRate,
+		&i.TcsPaise,
+		&i.RoundOffPaise,
+		&i.GrandTotalPaise,
+		&i.OldGoldPaise,
+		&i.NetPayablePaise,
+		&i.Irn,
+		&i.IrnAckNo,
+		&i.IrnAckAt,
+		&i.IrnSignedQr,
+		&i.EwayBillNo,
+		&i.CancelReason,
+		&i.CreatedBy,
+		&i.IssuedBy,
+		&i.CancelledBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IssuedAt,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
+const setBillEdit = `-- name: SetBillEdit :one
+UPDATE businesses SET bill_edit_enabled = $2, updated_at = now() WHERE id = $1 RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
+`
+
+type SetBillEditParams struct {
+	ID              string `json:"id"`
+	BillEditEnabled bool   `json:"bill_edit_enabled"`
+}
+
+func (q *Queries) SetBillEdit(ctx context.Context, arg SetBillEditParams) (Business, error) {
+	row := q.db.QueryRow(ctx, setBillEdit, arg.ID, arg.BillEditEnabled)
+	var i Business
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.ApplicantBusinessName,
+		&i.ApplicantOwnerName,
+		&i.ApplicantPhone,
+		&i.ApplicantCity,
+		&i.ApplicantGstin,
+		&i.AppliedAt,
+		&i.ReviewedAt,
+		&i.ReviewedBy,
+		&i.ReviewNote,
+		&i.RegistrationType,
+		&i.LegalName,
+		&i.TradeName,
+		&i.AddressLine1,
+		&i.AddressLine2,
+		&i.City,
+		&i.Pincode,
+		&i.StateCode,
+		&i.Phone,
+		&i.Email,
+		&i.Gstin,
+		&i.UdyamNo,
+		&i.LogoID,
+		&i.OnboardingStep,
+		&i.OnboardedAt,
+		&i.SuspendedAt,
+		&i.SuspendReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
+	)
+	return i, err
+}
+
 const takeNumber = `-- name: TakeNumber :one
 UPDATE number_series SET next_no = next_no + 1
 WHERE business_id = $1 AND doc_type = $2 AND series_key = $3

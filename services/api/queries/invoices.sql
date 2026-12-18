@@ -81,3 +81,14 @@ SELECT id, status, snapshot FROM invoices
 WHERE business_id = $1 AND status <> 'draft' AND invoice_date BETWEEN sqlc.arg('from') AND sqlc.arg('to')
 ORDER BY invoice_date, issued_at, id
 LIMIT 501;
+
+-- name: ReviseInvoice :one
+-- Rewrites an issued bill in place (number, series, doc type and FY kept); needs hisab.bill_edit = 'on'.
+UPDATE invoices SET invoice_date = $3, party_id = $4, buyer_name = $5, buyer_gstin = $6, input = $7, snapshot = $8,
+  engine_version = $9, place_of_supply = $10, supply_type = $11, taxable_paise = $12, cgst_paise = $13,
+  sgst_paise = $14, igst_paise = $15, tcs_rate = $16, tcs_paise = $17, round_off_paise = $18,
+  grand_total_paise = $19, old_gold_paise = $20, net_payable_paise = $21, updated_at = now()
+WHERE id = $1 AND business_id = $2 AND status = 'issued' RETURNING *;
+
+-- name: SetBillEdit :one
+UPDATE businesses SET bill_edit_enabled = $2, updated_at = now() WHERE id = $1 RETURNING *;

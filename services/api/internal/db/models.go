@@ -67,6 +67,7 @@ type Business struct {
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
 	MetalDepositsEnabled  bool       `json:"metal_deposits_enabled"`
+	BillEditEnabled       bool       `json:"bill_edit_enabled"`
 }
 
 type BusinessSetting struct {

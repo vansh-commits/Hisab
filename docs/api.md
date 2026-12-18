@@ -99,6 +99,7 @@ Onboarding uses **the same resource endpoints** as Settings. It only adds progre
 | `DELETE /api/invoices/{id}` | drafts only |
 | `POST /api/invoices/{id}/issue` | `{expected_grand_total_paise}` → number + snapshot. 409 `totals_mismatch` with server totals if they differ. |
 | `POST /api/invoices/{id}/cancel` | `{reason}` → issued → cancelled. 409 if non-voided non-old-gold payments exist (void them first). An exchange voucher is cancelled with it. |
+| `POST /api/invoices/{id}/revise` | `{input, expected_grand_total_paise}`; bill-edit add-on (403 `feature_not_enabled`). Rewrites an issued bill in place: number, bill type and FY kept; snapshot, totals and deposit metal draws redone. 409 `not_due` (fully paid), `has_old_gold`, `below_paid`, `totals_mismatch`, `insufficient_metal`. Audited with the previous input and snapshot. |
 | `GET /api/invoices/{id}/pdf` | PDF built from the snapshot on every request (never stored). Drafts get a "DRAFT" watermark. |
 
 **Invoice input** (draft body, also the `compute` body)
@@ -245,6 +246,7 @@ Cancelled invoices appear in the register, flagged, and are excluded from tax to
 | `GET /api/admin/clients/{id}` | detail + usage + recent audit |
 | `POST /api/admin/clients/{id}/suspend` `{reason}` · `/reactivate` | suspension also revokes nothing, because the status gate makes the client read-only |
 | `POST /api/admin/clients/{id}/metal-deposits` `{enabled}` | switches the metal deposits add-on for the shop; `/api/me` returns `business.metal_deposits` |
+| `POST /api/admin/clients/{id}/bill-edit` `{enabled}` | switches the bill editing add-on for the shop; `/api/me` returns `business.bill_edit` |
 | `GET /api/admin/metrics` | totals: applications by status, active clients, invoices issued (7/30 d), DB size (`pg_database_size`) vs the 1 GB cap |
 | `GET /api/admin/audit?business_id=&action=&cursor=` | |
 

@@ -125,6 +125,7 @@ func (s *Server) adminRoutes() map[string]http.HandlerFunc {
 		"POST /api/admin/clients/{id}/suspend":           s.suspend,
 		"POST /api/admin/clients/{id}/reactivate":        s.reactivate,
 		"POST /api/admin/clients/{id}/metal-deposits":    s.setMetalDeposits,
+		"POST /api/admin/clients/{id}/bill-edit":         s.setBillEdit,
 		"GET /api/admin/metrics":                         s.metrics,
 		"GET /api/admin/audit":                           s.listAudit,
 	}
@@ -272,6 +273,7 @@ func (s *Server) tenantRoutes() map[string]http.HandlerFunc {
 		"DELETE /api/invoices/{id}":      t(act, s.deleteInvoice),
 		"POST /api/invoices/{id}/issue":  t(act, s.issueInvoice),
 		"POST /api/invoices/{id}/cancel": t(act, s.cancelInvoice),
+		"POST /api/invoices/{id}/revise": t(act, s.reviseInvoice),
 		"GET /api/invoices/{id}/pdf":     t(ro, s.invoicePDF),
 		"GET /api/invoices/pdf":          t(ro, s.invoicesPDF),
 

@@ -266,3 +266,17 @@ func nonNil[T any](s []T) []T {
 	}
 	return s
 }
+
+// setBillEdit switches the paid bill-editing add-on on or off for one shop.
+func (s *Server) setBillEdit(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	action := map[bool]string{true: "business.bill_edit_on", false: "business.bill_edit_off"}[in.Enabled]
+	s.setStatus(w, r, action, "", func(q *db.Queries, id string) (db.Business, error) {
+		return q.SetBillEdit(r.Context(), db.SetBillEditParams{ID: id, BillEditEnabled: in.Enabled})
+	})
+}

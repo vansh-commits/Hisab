@@ -46,7 +46,7 @@ func (q *Queries) Audit(ctx context.Context, arg AuditParams) error {
 
 const createApplication = `-- name: CreateApplication :one
 INSERT INTO businesses (applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+VALUES ($1, $2, $3, $4, $5) RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 type CreateApplicationParams struct {
@@ -98,6 +98,7 @@ func (q *Queries) CreateApplication(ctx context.Context, arg CreateApplicationPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }
@@ -199,7 +200,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const myBusiness = `-- name: MyBusiness :one
-SELECT b.id, b.status, b.applicant_business_name, b.applicant_owner_name, b.applicant_phone, b.applicant_city, b.applicant_gstin, b.applied_at, b.reviewed_at, b.reviewed_by, b.review_note, b.registration_type, b.legal_name, b.trade_name, b.address_line1, b.address_line2, b.city, b.pincode, b.state_code, b.phone, b.email, b.gstin, b.udyam_no, b.logo_id, b.onboarding_step, b.onboarded_at, b.suspended_at, b.suspend_reason, b.created_at, b.updated_at, b.metal_deposits_enabled FROM businesses b JOIN memberships m ON m.business_id = b.id WHERE m.user_id = $1
+SELECT b.id, b.status, b.applicant_business_name, b.applicant_owner_name, b.applicant_phone, b.applicant_city, b.applicant_gstin, b.applied_at, b.reviewed_at, b.reviewed_by, b.review_note, b.registration_type, b.legal_name, b.trade_name, b.address_line1, b.address_line2, b.city, b.pincode, b.state_code, b.phone, b.email, b.gstin, b.udyam_no, b.logo_id, b.onboarding_step, b.onboarded_at, b.suspended_at, b.suspend_reason, b.created_at, b.updated_at, b.metal_deposits_enabled, b.bill_edit_enabled FROM businesses b JOIN memberships m ON m.business_id = b.id WHERE m.user_id = $1
 `
 
 func (q *Queries) MyBusiness(ctx context.Context, userID string) (Business, error) {
@@ -237,6 +238,7 @@ func (q *Queries) MyBusiness(ctx context.Context, userID string) (Business, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }
@@ -319,7 +321,7 @@ func (q *Queries) TouchUserLogin(ctx context.Context, arg TouchUserLoginParams) 
 const updateApplication = `-- name: UpdateApplication :one
 UPDATE businesses SET applicant_business_name = $2, applicant_owner_name = $3, applicant_phone = $4,
   applicant_city = $5, applicant_gstin = $6, status = 'pending', applied_at = now(), updated_at = now()
-WHERE id = $1 AND status IN ('pending', 'rejected') RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled
+WHERE id = $1 AND status IN ('pending', 'rejected') RETURNING id, status, applicant_business_name, applicant_owner_name, applicant_phone, applicant_city, applicant_gstin, applied_at, reviewed_at, reviewed_by, review_note, registration_type, legal_name, trade_name, address_line1, address_line2, city, pincode, state_code, phone, email, gstin, udyam_no, logo_id, onboarding_step, onboarded_at, suspended_at, suspend_reason, created_at, updated_at, metal_deposits_enabled, bill_edit_enabled
 `
 
 type UpdateApplicationParams struct {
@@ -373,6 +375,7 @@ func (q *Queries) UpdateApplication(ctx context.Context, arg UpdateApplicationPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+		&i.BillEditEnabled,
 	)
 	return i, err
 }
