@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"hisab/internal/db"
 	"hisab/internal/pdf"
@@ -117,6 +118,36 @@ func (s *Server) metalBalances(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"items": nonNil(rows)})
 }
 
+// check validates a deposit/return body and returns its date and pure mg (positive).
+func (in *metalBody) check() (pgtype.Date, int64, map[string]string) {
+	f := map[string]string{}
+	if !slices.Contains(metals, in.Metal) {
+		f["metal"] = "pick gold, silver or other"
+	}
+	if in.PurityMilli <= 0 || in.PurityMilli > 100000 {
+		f["purity_milli"] = "between 0 and 100%"
+	}
+	if in.GrossMg <= 0 {
+		f["gross_mg"] = "must be more than 0"
+	}
+	if in.EntryDate == "" {
+		in.EntryDate = todayIST()
+	}
+	date, ok := parseDate(in.EntryDate)
+	if !ok {
+		f["entry_date"] = "use YYYY-MM-DD"
+	}
+	in.Description = strings.TrimSpace(in.Description)
+	if len(in.Description) > 200 {
+		f["description"] = "200 characters at most"
+	}
+	pure := tax.PureMg(in.GrossMg, in.PurityMilli)
+	if pure <= 0 && len(f) == 0 {
+		f["gross_mg"] = "too small to hold any pure metal"
+	}
+	return date, pure, f
+}
+
 // metalEntry records a deposit (kind "deposit") or a return ("return") with the next MR/ number.
 func (s *Server) metalEntry(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -125,31 +156,7 @@ func (s *Server) metalEntry(kind string) http.HandlerFunc {
 			return
 		}
 		b, se, party := bizFrom(r), sessionFrom(r), r.PathValue("id")
-		f := map[string]string{}
-		if !slices.Contains(metals, in.Metal) {
-			f["metal"] = "pick gold, silver or other"
-		}
-		if in.PurityMilli <= 0 || in.PurityMilli > 100000 {
-			f["purity_milli"] = "between 0 and 100%"
-		}
-		if in.GrossMg <= 0 {
-			f["gross_mg"] = "must be more than 0"
-		}
-		if in.EntryDate == "" {
-			in.EntryDate = todayIST()
-		}
-		date, ok := parseDate(in.EntryDate)
-		if !ok {
-			f["entry_date"] = "use YYYY-MM-DD"
-		}
-		in.Description = strings.TrimSpace(in.Description)
-		if len(in.Description) > 200 {
-			f["description"] = "200 characters at most"
-		}
-		pure := tax.PureMg(in.GrossMg, in.PurityMilli)
-		if pure <= 0 && len(f) == 0 {
-			f["gross_mg"] = "too small to hold any pure metal"
-		}
+		date, pure, f := in.check()
 		if len(f) > 0 {
 			fail(w, r, unprocessable(f, ""))
 			return
@@ -234,6 +241,88 @@ func (s *Server) cancelMetal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"entry": e})
+}
+
+// changeMetal runs fn on a deposit/return under the customer's lock, then refuses if any balance would go negative.
+func (s *Server) changeMetal(r *http.Request, fn func(q *db.Queries, cur db.MetalEntry) (any, error)) (any, error) {
+	b := bizFrom(r)
+	var out any
+	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		q := s.Q.WithTx(tx)
+		cur, err := q.GetMetalEntry(r.Context(), db.GetMetalEntryParams{ID: r.PathValue("id"), BusinessID: b.ID})
+		if err != nil {
+			return err
+		}
+		if cur.Kind == "bill" {
+			return &httpErr{status: 409, code: "is_bill", msg: "This metal was used in a bill; cancel the bill instead"}
+		}
+		if _, err := q.LockPartyForMetal(r.Context(), db.LockPartyForMetalParams{ID: cur.PartyID, BusinessID: b.ID}); err != nil {
+			return err
+		}
+		if out, err = fn(q, cur); err != nil {
+			return err
+		}
+		bal, err := balanceMap(r.Context(), q, b.ID, cur.PartyID)
+		if err != nil {
+			return err
+		}
+		for _, m := range metals {
+			if bal[m] < 0 {
+				return &httpErr{status: 409, code: "insufficient_metal", msg: fmt.Sprintf("This would leave the customer at %s g pure %s; that metal has already been used or returned", grams(bal[m]), m)}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Server) updateMetal(w http.ResponseWriter, r *http.Request) {
+	var in metalBody
+	if !decode(w, r, &in) {
+		return
+	}
+	date, pure, f := in.check()
+	if len(f) > 0 {
+		fail(w, r, unprocessable(f, ""))
+		return
+	}
+	b := bizFrom(r)
+	e, err := s.changeMetal(r, func(q *db.Queries, cur db.MetalEntry) (any, error) {
+		if cur.Kind == "return" {
+			pure = -pure
+		}
+		e, err := q.UpdateMetalEntry(r.Context(), db.UpdateMetalEntryParams{ID: cur.ID, BusinessID: b.ID, Metal: in.Metal, EntryDate: date,
+			Description: in.Description, GrossMg: in.GrossMg, PurityMilli: int32(in.PurityMilli), PureMg: pure})
+		if notFound(err) {
+			return nil, &httpErr{status: 409, code: "not_issued", msg: "A cancelled entry can't be edited"}
+		} else if err != nil {
+			return nil, err
+		}
+		return e, docAudit(r.Context(), q, r, b.ID, "metal.updated", "metal_entry", cur.ID, map[string]any{"receipt_no": cur.ReceiptNo,
+			"from": map[string]any{"metal": cur.Metal, "gross_mg": cur.GrossMg, "purity_milli": cur.PurityMilli, "pure_mg": cur.PureMg, "entry_date": dateStr(cur.EntryDate)},
+			"to":   map[string]any{"metal": in.Metal, "gross_mg": in.GrossMg, "purity_milli": in.PurityMilli, "pure_mg": pure, "entry_date": in.EntryDate}})
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"entry": e})
+}
+
+func (s *Server) deleteMetal(w http.ResponseWriter, r *http.Request) {
+	b := bizFrom(r)
+	_, err := s.changeMetal(r, func(q *db.Queries, cur db.MetalEntry) (any, error) {
+		if _, err := q.DeleteMetalEntry(r.Context(), db.DeleteMetalEntryParams{ID: cur.ID, BusinessID: b.ID}); err != nil {
+			return nil, err
+		}
+		return nil, docAudit(r.Context(), q, r, b.ID, "metal.deleted", "metal_entry", cur.ID, map[string]any{"receipt_no": cur.ReceiptNo,
+			"kind": cur.Kind, "status": cur.Status, "metal": cur.Metal, "gross_mg": cur.GrossMg, "purity_milli": cur.PurityMilli, "pure_mg": cur.PureMg, "entry_date": dateStr(cur.EntryDate)})
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(204)
 }
 
 func (s *Server) metalPDF(w http.ResponseWriter, r *http.Request) {

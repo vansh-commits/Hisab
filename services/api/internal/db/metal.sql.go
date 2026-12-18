@@ -183,6 +183,23 @@ func (q *Queries) CreateMetalEntry(ctx context.Context, arg CreateMetalEntryPara
 	return i, err
 }
 
+const deleteMetalEntry = `-- name: DeleteMetalEntry :execrows
+DELETE FROM metal_entries WHERE id = $1 AND business_id = $2 AND kind <> 'bill'
+`
+
+type DeleteMetalEntryParams struct {
+	ID         string `json:"id"`
+	BusinessID string `json:"business_id"`
+}
+
+func (q *Queries) DeleteMetalEntry(ctx context.Context, arg DeleteMetalEntryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMetalEntry, arg.ID, arg.BusinessID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getMetalEntry = `-- name: GetMetalEntry :one
 SELECT id, business_id, party_id, metal, kind, status, receipt_no, series_key, entry_date, description, gross_mg, purity_milli, pure_mg, invoice_id, cancel_reason, created_by, created_at, updated_at, cancelled_at, cancelled_by FROM metal_entries WHERE id = $1 AND business_id = $2
 `
@@ -396,6 +413,59 @@ func (q *Queries) SetMetalDeposits(ctx context.Context, arg SetMetalDepositsPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.MetalDepositsEnabled,
+	)
+	return i, err
+}
+
+const updateMetalEntry = `-- name: UpdateMetalEntry :one
+UPDATE metal_entries SET metal = $3, entry_date = $4, description = $5, gross_mg = $6, purity_milli = $7, pure_mg = $8, updated_at = now()
+WHERE id = $1 AND business_id = $2 AND kind <> 'bill' AND status = 'issued' RETURNING id, business_id, party_id, metal, kind, status, receipt_no, series_key, entry_date, description, gross_mg, purity_milli, pure_mg, invoice_id, cancel_reason, created_by, created_at, updated_at, cancelled_at, cancelled_by
+`
+
+type UpdateMetalEntryParams struct {
+	ID          string      `json:"id"`
+	BusinessID  string      `json:"business_id"`
+	Metal       string      `json:"metal"`
+	EntryDate   pgtype.Date `json:"entry_date"`
+	Description string      `json:"description"`
+	GrossMg     int64       `json:"gross_mg"`
+	PurityMilli int32       `json:"purity_milli"`
+	PureMg      int64       `json:"pure_mg"`
+}
+
+func (q *Queries) UpdateMetalEntry(ctx context.Context, arg UpdateMetalEntryParams) (MetalEntry, error) {
+	row := q.db.QueryRow(ctx, updateMetalEntry,
+		arg.ID,
+		arg.BusinessID,
+		arg.Metal,
+		arg.EntryDate,
+		arg.Description,
+		arg.GrossMg,
+		arg.PurityMilli,
+		arg.PureMg,
+	)
+	var i MetalEntry
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.PartyID,
+		&i.Metal,
+		&i.Kind,
+		&i.Status,
+		&i.ReceiptNo,
+		&i.SeriesKey,
+		&i.EntryDate,
+		&i.Description,
+		&i.GrossMg,
+		&i.PurityMilli,
+		&i.PureMg,
+		&i.InvoiceID,
+		&i.CancelReason,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CancelledAt,
+		&i.CancelledBy,
 	)
 	return i, err
 }

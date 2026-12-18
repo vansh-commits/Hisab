@@ -98,6 +98,27 @@ func TestMetalDeposits(t *testing.T) {
 		t.Fatalf("all balances: %v", all)
 	}
 
+	// Edit: deposit 100 g → 50 g @ 91.6% = 45.8 g pure; balance 45.8 − 9.16 = 36.64 g. Receipt number kept.
+	dep["gross_mg"] = 50000
+	ed := expect(t, hs.do("PUT", "/api/metal-entries/"+e["id"].(string), dep, c), 200)["entry"].(map[string]any)
+	if ed["receipt_no"] != "MR/26-27/0001" || ed["pure_mg"].(float64) != 45800 || balance() != 36640 {
+		t.Fatalf("edit: %v balance %v", ed, balance())
+	}
+	// Shrinking the deposit below what was returned is refused; so is a bad body and editing a bill entry.
+	dep["gross_mg"] = 5000
+	expect(t, hs.do("PUT", "/api/metal-entries/"+e["id"].(string), dep, c), 409, "insufficient_metal")
+	expect(t, hs.do("PUT", "/api/metal-entries/"+e["id"].(string), map[string]any{"metal": "brass"}, c), 422, `"metal"`)
+	expect(t, hs.do("PUT", "/api/metal-entries/"+billEntry, dep, c), 409, "is_bill")
+	expect(t, hs.do("DELETE", "/api/metal-entries/"+billEntry, nil, c), 409, "is_bill")
+	// Deleting the deposit would leave the return unbacked; deleting the return first works.
+	expect(t, hs.do("DELETE", "/api/metal-entries/"+e["id"].(string), nil, c), 409, "insufficient_metal")
+	expect(t, hs.do("DELETE", "/api/metal-entries/"+r["id"].(string), nil, c), 204)
+	if balance() != 45800 {
+		t.Fatalf("after delete return: %v", balance())
+	}
+	expect(t, hs.do("DELETE", "/api/metal-entries/"+e["id"].(string), nil, c), 204)
+	expect(t, hs.do("DELETE", "/api/metal-entries/"+e["id"].(string), nil, c), 404)
+
 	// Turning it off blocks the routes again.
 	expect(t, hs.do("POST", "/api/admin/clients/"+biz+"/metal-deposits", map[string]any{"enabled": false}, admin), 200)
 	expect(t, hs.do("GET", "/api/parties/"+cust+"/metal", nil, c), 403)

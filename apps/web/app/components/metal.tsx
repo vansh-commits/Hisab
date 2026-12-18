@@ -20,9 +20,11 @@ export const pureMg = (grossMg: number, purityMilli: number) => Math.round((gros
 
 const KIND: Record<MetalEntry["kind"], string> = { deposit: "Deposit · जमा", return: "Returned · वापसी", bill: "Used in bill · बिल में" };
 
-// MetalForm records a deposit or a return for one customer (or lets you pick one).
-export function MetalForm({ kind, partyId, parties, done }: { kind: "deposit" | "return"; partyId?: string; parties?: { id: string; name: string }[]; done: () => void }) {
-  const [f, setF] = useState({ party: partyId ?? "", metal: "gold" as Metal, purity: kind === "deposit" ? "91.6" : "", gross: "", date: new Date().toLocaleDateString("en-CA"), note: "" });
+// MetalForm records a deposit or a return for one customer (or lets you pick one), or edits an existing one.
+export function MetalForm({ kind, partyId, parties, edit, done }: { kind: "deposit" | "return"; partyId?: string; parties?: { id: string; name: string }[]; edit?: MetalEntry; done: () => void }) {
+  const [f, setF] = useState(edit
+    ? { party: edit.party_id, metal: edit.metal, purity: String(edit.purity_milli / 1000), gross: grams(edit.gross_mg), date: edit.entry_date.slice(0, 10), note: edit.description }
+    : { party: partyId ?? "", metal: "gold" as Metal, purity: kind === "deposit" ? "91.6" : "", gross: "", date: new Date().toLocaleDateString("en-CA"), note: "" });
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const g = parseScaled(f.gross, 3);
@@ -30,11 +32,12 @@ export function MetalForm({ kind, partyId, parties, done }: { kind: "deposit" | 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!f.party) return setErr({ party: "Pick a customer · ग्राहक चुनें" });
+    if (edit && !confirm(`Update receipt ${edit.receipt_no}?\nThis changes the customer's metal balance. Any printed copy of this receipt will no longer match.\n\nरसीद ${edit.receipt_no} बदलें?\nइससे ग्राहक का धातु बैलेंस बदल जाएगा। छपी हुई रसीद अब मेल नहीं खाएगी।`)) return;
     setBusy(true);
+    const body = { metal: f.metal, purity_milli: p ?? 0, gross_mg: g ?? 0, entry_date: f.date, description: f.note };
     try {
-      await api(`/parties/${f.party}/metal/${kind === "deposit" ? "deposits" : "returns"}`, {
-        method: "POST", body: { metal: f.metal, purity_milli: p ?? 0, gross_mg: g ?? 0, entry_date: f.date, description: f.note },
-      });
+      if (edit) await api(`/metal-entries/${edit.id}`, { method: "PUT", body });
+      else await api(`/parties/${f.party}/metal/${kind === "deposit" ? "deposits" : "returns"}`, { method: "POST", body });
       done();
     } catch (x) {
       if (x instanceof ApiError) setErr({ ...x.fields, form: x.fields && Object.keys(x.fields).length ? "" : x.message });
@@ -60,7 +63,7 @@ export function MetalForm({ kind, partyId, parties, done }: { kind: "deposit" | 
       <Field label="Date · तारीख" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} error={err.entry_date} />
       <Field label="Note · विवरण" value={f.note} maxLength={200} onChange={(e) => setF({ ...f, note: e.target.value })} error={err.description} />
       {err.form && <p className="text-sm text-maroon-700 sm:col-span-2" role="alert">{err.form}</p>}
-      <div className="sm:col-span-2"><Button disabled={busy}>{kind === "deposit" ? "Save deposit · जमा करें" : "Save return · वापसी दर्ज करें"}</Button></div>
+      <div className="sm:col-span-2"><Button disabled={busy}>{edit ? `Update ${edit.receipt_no} · बदलें` : kind === "deposit" ? "Save deposit · जमा करें" : "Save return · वापसी दर्ज करें"}</Button></div>
     </form>
   );
 }
@@ -68,7 +71,19 @@ export function MetalForm({ kind, partyId, parties, done }: { kind: "deposit" | 
 // MetalAccountCard: balances, history and actions for one customer.
 export function MetalAccountCard({ partyId, account, readOnly, changed }: { partyId: string; account: MetalAccount; readOnly: boolean; changed: () => void }) {
   const [open, setOpen] = useState<"deposit" | "return" | null>(null);
+  const [editing, setEditing] = useState<MetalEntry | null>(null);
   const bal = METALS.filter((m) => account.balances[m.value]);
+  async function remove(e: MetalEntry) {
+    const w = `${e.status === "issued" ? `${grams(Math.abs(e.pure_mg))} g pure ${e.metal} will ${e.pure_mg > 0 ? "come off" : "go back on"} the customer's balance. ` : ""}This cannot be undone. To keep a record, use Cancel instead.`;
+    if (!confirm(`Permanently delete receipt ${e.receipt_no}?\n${w}\n\nरसीद ${e.receipt_no} हमेशा के लिए हटाएँ? यह वापस नहीं होगा। रिकॉर्ड रखना हो तो "Cancel" करें।`)) return;
+    try {
+      await api(`/metal-entries/${e.id}`, { method: "DELETE" });
+      changed();
+    } catch (x) {
+      if (x instanceof ApiError) alert(x.message);
+      else throw x;
+    }
+  }
   async function cancel(id: string) {
     const reason = prompt("Reason for cancelling? · रद्द करने का कारण?");
     if (!reason) return;
@@ -100,6 +115,12 @@ export function MetalAccountCard({ partyId, account, readOnly, changed }: { part
         )) : <p className="text-sm text-ink/60">No metal held · कोई धातु जमा नहीं</p>}
       </div>
       {open && <div className="mb-3 rounded-xl border border-gold-400/40 p-3"><MetalForm kind={open} partyId={partyId} done={() => { setOpen(null); changed(); }} /></div>}
+      {editing && (
+        <div className="mb-3 rounded-xl border border-gold-400/40 p-3">
+          <div className="mb-2 flex justify-between text-sm font-semibold">Edit {editing.receipt_no} · बदलें <button className="cursor-pointer text-ink/60" onClick={() => setEditing(null)}>Close</button></div>
+          <MetalForm key={editing.id} kind={editing.kind as "deposit" | "return"} edit={editing} done={() => { setEditing(null); changed(); }} />
+        </div>
+      )}
       {account.entries.length > 0 && (
         <div className="overflow-x-auto">
           <table className="money w-full text-sm">
@@ -120,7 +141,11 @@ export function MetalAccountCard({ partyId, account, readOnly, changed }: { part
                   <td className={`text-right font-semibold ${e.pure_mg < 0 ? "text-maroon-700" : "text-green-800"}`}>{e.pure_mg > 0 ? "+" : ""}{grams(e.pure_mg)}</td>
                   <td className="whitespace-nowrap px-2 text-right">
                     {e.kind !== "bill" && <a className="text-xs text-gold-600 underline" href={`/api/metal-entries/${e.id}/pdf`} target="_blank" rel="noreferrer">Receipt</a>}
-                    {e.kind !== "bill" && e.status === "issued" && !readOnly && <button className="ml-2 cursor-pointer text-xs text-maroon-700" onClick={() => cancel(e.id)}>Cancel</button>}
+                    {e.kind !== "bill" && e.status === "issued" && !readOnly && <>
+                      <button className="ml-2 cursor-pointer text-xs text-gold-600 underline" onClick={() => { setOpen(null); setEditing(e); }}>Edit</button>
+                      <button className="ml-2 cursor-pointer text-xs text-maroon-700" onClick={() => cancel(e.id)}>Cancel</button>
+                    </>}
+                    {e.kind !== "bill" && !readOnly && <button className="ml-2 cursor-pointer text-xs text-maroon-700 underline" onClick={() => remove(e)}>Delete</button>}
                   </td>
                 </tr>
               ))}

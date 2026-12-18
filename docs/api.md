@@ -204,6 +204,8 @@ A customer's metal held by the shop, in **pure mg** per metal (`gold` | `silver`
 | `POST /api/parties/{id}/metal/deposits` | `{metal, purity_milli, gross_mg, entry_date?, description?}` → `MR/` receipt number |
 | `POST /api/parties/{id}/metal/returns` | same body; 409 `insufficient_metal` if it would go negative |
 | `POST /api/metal-entries/{id}/cancel` | `{reason}`; deposits/returns only (a bill draw is undone by cancelling the bill); 409 if it leaves a negative balance |
+| `PUT /api/metal-entries/{id}` | same body as a deposit/return; edits an issued deposit/return in place (receipt no. kept); 409 `is_bill` / `not_issued` / `insufficient_metal` if any balance would go negative |
+| `DELETE /api/metal-entries/{id}` | 204; permanently removes a deposit/return (any status); same 409s as edit |
 | `GET /api/metal-entries/{id}/pdf` | deposit / return receipt |
 
 On a bill: a goods line in grams may carry `deposit: {metal, purity_milli}` (needs `party_id`), and the input then needs `deposit_mode`: `deduct_value` (metal left out of taxable value; forward mode only) or `inventory_only` (totals unchanged). Compute warns `metal_short`; issue fails 409 `insufficient_metal`. Issuing writes one `bill` entry per line; cancelling the bill cancels them.

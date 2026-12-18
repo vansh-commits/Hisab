@@ -260,6 +260,8 @@ func (s *Server) tenantRoutes() map[string]http.HandlerFunc {
 		"POST /api/parties/{id}/metal/returns":  t(act, metalOn(s.metalEntry("return"))),
 		"GET /api/metal/balances":               t(ro, metalOn(s.metalBalances)),
 		"POST /api/metal-entries/{id}/cancel":   t(act, metalOn(s.cancelMetal)),
+		"PUT /api/metal-entries/{id}":           t(act, metalOn(s.updateMetal)),
+		"DELETE /api/metal-entries/{id}":        t(act, metalOn(s.deleteMetal)),
 		"GET /api/metal-entries/{id}/pdf":       t(ro, metalOn(s.metalPDF)),
 
 		"GET /api/invoices":              t(ro, s.listInvoices),

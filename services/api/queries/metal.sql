@@ -39,3 +39,10 @@ WHERE business_id = $1 AND invoice_id = $2 AND status = 'issued';
 
 -- name: SetMetalDeposits :one
 UPDATE businesses SET metal_deposits_enabled = $2, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: UpdateMetalEntry :one
+UPDATE metal_entries SET metal = $3, entry_date = $4, description = $5, gross_mg = $6, purity_milli = $7, pure_mg = $8, updated_at = now()
+WHERE id = $1 AND business_id = $2 AND kind <> 'bill' AND status = 'issued' RETURNING *;
+
+-- name: DeleteMetalEntry :execrows
+DELETE FROM metal_entries WHERE id = $1 AND business_id = $2 AND kind <> 'bill';
